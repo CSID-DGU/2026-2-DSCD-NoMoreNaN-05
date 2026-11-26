@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { SheetPage } from '@/components/layout/SheetPage'
 import { Button } from '@/components/ui/Button'
-import { Tab } from '@/components/ui/Tab'
+import { Chip } from '@/components/ui/Chip'
 import { Player } from '@/components/video/Player'
 import { ClaimCard } from '@/features/result/ClaimCard'
 import { buildClaimView, buildGroupItem } from '@/features/result/claimView'
@@ -12,12 +12,12 @@ import { ProductRow } from '@/features/result/ProductRow'
 import { ProductSwitches } from '@/features/result/ProductSwitches'
 import {
   type SortKey,
-  type TabKey,
+  chipCounts,
+  defaultLabels,
+  filterByLabels,
   filterByProducts,
-  filterByTab,
   isGrouped,
   sortClaims,
-  tabCounts,
 } from '@/features/result/resultModel'
 import { ResultSummary } from '@/features/result/ResultSummary'
 import { SortSwitch } from '@/features/result/SortSwitch'
@@ -26,7 +26,7 @@ import { jobVideoUrl } from '@/lib/api/jobs'
 import { useJobResult } from '@/lib/api/queries'
 import type { JobResultResponse } from '@/lib/api/types'
 import { cn } from '@/lib/cn'
-import { LABEL_STYLES, LABELS } from '@/lib/labels'
+import { type Label, LABEL_STYLES, LABELS } from '@/lib/labels'
 import type { InputPageState } from '@/pages/InputPage'
 
 /** 처음에 보여 줄 카드 수. 넘으면 "주장 N개 더 보기" (Figma S3-P3) */
@@ -64,7 +64,8 @@ function ResultBody({ jobId, result }: { jobId: string; result: JobResultRespons
   const navigate = useNavigate()
   const multi = result.products.length > 1
   const [enabled, setEnabled] = useState<Set<string>>(() => new Set(result.products.map((p) => p.product_ref)))
-  const [tab, setTab] = useState<TabKey>('ALL')
+  // 라벨 칩은 여러 개를 함께 골라요. 처음엔 위반·과장만(둘 다 0이면 전부) — 초기화도 이 상태로 돌아가요
+  const [selected, setSelected] = useState<Set<Label>>(() => defaultLabels(result))
   const [shown, setShown] = useState(PAGE_SIZE)
   const [sortKey, setSortKey] = useState<SortKey>('RISK')
 
@@ -85,10 +86,13 @@ function ResultBody({ jobId, result }: { jobId: string; result: JobResultRespons
 
   const sorted = useMemo(() => sortClaims(result.claims, sortKey), [result.claims, sortKey])
   const visible = useMemo(() => filterByProducts(sorted, multi ? enabled : null), [sorted, multi, enabled])
-  const counts = useMemo(() => tabCounts(visible), [visible])
-  const inTab = filterByTab(visible, tab)
-  const listClaims = inTab.filter((c) => !isGrouped(c.final_label))
-  const groupClaims = (label: 'OUT_OF_SCOPE' | 'DISCLAIMER') => inTab.filter((c) => c.final_label === label)
+  const counts = useMemo(() => chipCounts(visible), [visible])
+  const picked = filterByLabels(visible, selected)
+  const listClaims = picked.filter((c) => !isGrouped(c.final_label))
+  const groupClaims = (label: 'OUT_OF_SCOPE' | 'DISCLAIMER') => picked.filter((c) => c.final_label === label)
+  // 고르지 않은 라벨 중 주장이 있는 것 — 목록 아래에 '눌러서 볼 수 있어요' 안내
+  const hiddenLabels = LABELS.filter((l) => !selected.has(l) && counts[l] > 0)
+  const onlyOne = selected.size === 1
   const outOfScope = groupClaims('OUT_OF_SCOPE')
   const disclaimers = groupClaims('DISCLAIMER')
 
@@ -99,8 +103,15 @@ function ResultBody({ jobId, result }: { jobId: string; result: JobResultRespons
   }, [result.claims])
   const unlinked = result.claims.filter((c) => c.product_ref === null).length
 
-  const selectTab = (next: TabKey) => {
-    setTab(next)
+  const toggleLabel = (label: Label) => {
+    const next = new Set(selected)
+    if (next.has(label)) next.delete(label)
+    else next.add(label)
+    setSelected(next)
+    setShown(PAGE_SIZE)
+  }
+  const resetLabels = () => {
+    setSelected(defaultLabels(result))
     setShown(PAGE_SIZE)
   }
 
@@ -159,19 +170,34 @@ function ResultBody({ jobId, result }: { jobId: string; result: JobResultRespons
                 />
               ) : null}
             </div>
-            <div role="tablist" aria-label="라벨별 보기" className="mt-3 flex gap-5 overflow-x-auto border-b border-line-hair">
-              {(['ALL', ...LABELS] as TabKey[]).map((key) => (
-                <Tab key={key} selected={tab === key} empty={counts[key] === 0} onClick={() => selectTab(key)}>
-                  {key === 'ALL' ? '전체' : LABEL_STYLES[key].name} {counts[key]}
-                </Tab>
-              ))}
+            {/* 라벨 칩은 왼쪽, 초기화는 아래 정렬과 같은 오른쪽 끝에 맞춰요 */}
+            <div className="mt-4 flex items-start gap-4">
+              <div role="group" aria-label="라벨로 거르기" className="flex min-w-0 flex-1 flex-wrap gap-2">
+                {LABELS.map((l) => (
+                  <Chip key={l} label={l} count={counts[l]} selected={selected.has(l)} onClick={() => toggleLabel(l)} />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={resetLabels}
+                className="h-10 shrink-0 cursor-pointer text-small-m text-text-secondary underline underline-offset-4 hover:text-text-primary"
+              >
+                초기화
+              </button>
             </div>
-            <div className="flex justify-end pt-3 pb-1">
+            <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line-hair pt-3 pb-1">
+              <p className="text-mark text-text-secondary" aria-live="polite">
+                {selected.size === 0
+                  ? '라벨을 하나 이상 골라 주세요'
+                  : `${LABELS.filter((l) => selected.has(l))
+                      .map((l) => LABEL_STYLES[l].name)
+                      .join('·')} 주장 ${picked.length}개`}
+              </p>
               <SortSwitch value={sortKey} onChange={setSortKey} />
             </div>
           </div>
 
-          <div className="flex flex-col gap-4 pt-3" role="tabpanel">
+          <div className="flex flex-col gap-4 pt-3">
             {listClaims.slice(0, shown).map((c, i) => {
               const v = buildClaimView(c, result.products)
               return (
@@ -207,23 +233,31 @@ function ResultBody({ jobId, result }: { jobId: string; result: JobResultRespons
               style={introStyle(Math.min(listClaims.length, shown))}
             >
               <p className="text-small-m text-text-tertiary">목록에서 따로 모은 문장</p>
+              {/* 그 라벨 하나만 골랐으면 펼친 채로 보여요 */}
               {outOfScope.length > 0 && (
                 <GroupCard
-                  key={`oos-${tab}`}
+                  key={`oos-${onlyOne}`}
                   tone="OUT_OF_SCOPE"
-                  defaultOpen={tab === 'OUT_OF_SCOPE'}
+                  defaultOpen={onlyOne}
                   items={outOfScope.map((c) => buildGroupItem(c, result.products))}
                 />
               )}
               {disclaimers.length > 0 && (
                 <GroupCard
-                  key={`dis-${tab}`}
+                  key={`dis-${onlyOne}`}
                   tone="DISCLAIMER"
-                  defaultOpen={tab === 'DISCLAIMER'}
+                  defaultOpen={onlyOne}
                   items={disclaimers.map((c) => buildGroupItem(c, result.products))}
                 />
               )}
             </div>
+          )}
+
+          {hiddenLabels.length > 0 && (
+            <p className="mt-5 rounded-card bg-bg-sunken px-4.5 py-3.5 text-mark text-text-secondary">
+              {hiddenLabels.map((l) => `${LABEL_STYLES[l].name} ${counts[l]}`).join(' · ')}개는 위 라벨을 누르면 함께 볼 수
+              있어요
+            </p>
           )}
 
           <div className="pt-10">

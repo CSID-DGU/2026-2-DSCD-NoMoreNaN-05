@@ -1,5 +1,5 @@
 /**
- * S3 결과 화면 계산 — 헤드라인 문구, 탭 숫자, 제품·탭 필터, 정렬 (개발 노트 §4·§6, 카탈로그 SUMMARY).
+ * S3 결과 화면 계산 — 헤드라인 문구, 라벨 칩 숫자, 제품·라벨 필터, 정렬 (개발 노트 §4·§6, 카탈로그 SUMMARY).
  * 화면 코드와 분리해 둔 순수 함수예요.
  */
 import type { Claim, JobResultResponse } from '@/lib/api/types'
@@ -8,8 +8,6 @@ import { LABEL_PRIORITY, LABELS, NEEDS_REVIEW, type Label } from '@/lib/labels'
 /** 목록 아래 묶음 카드로 따로 모으는 라벨 */
 export const GROUPED_LABELS: readonly Label[] = ['OUT_OF_SCOPE', 'DISCLAIMER']
 export const isGrouped = (label: Label) => GROUPED_LABELS.includes(label)
-
-export type TabKey = 'ALL' | Label
 
 /** 영상 등장 순 — 시작 시간이 없는 주장은 뒤로, 같으면 API 순서 유지 */
 export function sortByAppearance(claims: Claim[]): Claim[] {
@@ -60,6 +58,13 @@ export function headline(result: JobResultResponse): string {
   return `주장 ${total}개 중 위반이나 과장으로 판정된 주장은 없어요`
 }
 
+/** 처음 골라 두는 라벨 칩 — 위반·과장. 둘 다 없으면 전부 골라서 목록이 비지 않게 해요 */
+export function defaultLabels(result: JobResultResponse): Set<Label> {
+  const counts = labelCounts(result)
+  const hasReview = NEEDS_REVIEW.some((l) => counts[l] > 0)
+  return new Set(hasReview ? NEEDS_REVIEW : LABELS)
+}
+
 /**
  * 제품 필터 — 끈 제품의 주장은 목록에서 빠져요. 제품이 연결되지 않은 주장(product_ref null)은 항상 보여요.
  * enabled가 null이면 필터 없음(제품 1개).
@@ -69,14 +74,13 @@ export function filterByProducts(claims: Claim[], enabled: ReadonlySet<string> |
   return claims.filter((c) => c.product_ref === null || enabled.has(c.product_ref))
 }
 
-/** 탭 숫자 — 켜진 제품 기준(개발 노트 §6) */
-export function tabCounts(claims: Claim[]): Record<TabKey, number> {
-  const counts = { ALL: claims.length } as Record<TabKey, number>
-  for (const l of LABELS) counts[l] = 0
+/** 라벨 칩 숫자 — 켜진 제품 기준(개발 노트 §6) */
+export function chipCounts(claims: Claim[]): Record<Label, number> {
+  const counts = Object.fromEntries(LABELS.map((l) => [l, 0])) as Record<Label, number>
   for (const c of claims) counts[c.final_label] += 1
   return counts
 }
 
-export function filterByTab(claims: Claim[], tab: TabKey): Claim[] {
-  return tab === 'ALL' ? claims : claims.filter((c) => c.final_label === tab)
+export function filterByLabels(claims: Claim[], selected: ReadonlySet<Label>): Claim[] {
+  return claims.filter((c) => selected.has(c.final_label))
 }
