@@ -149,7 +149,7 @@ export type JobResultResponse = {
     claims: number
     labels: Record<Label, number>
   }
-  /** LLM이 쓴 결과 요약 — S2에서 넘어올 때 팝업으로 보여요. 없거나 빈 문자열이면 팝업을 안 띄워요 */
+  /** LLM이 쓴 결과 요약 — S3 제목 아래 'AI 요약' 상자로 보여요. 없거나 빈 문자열이면 상자를 안 그려요 */
   popup_summary?: string | null
   claims: Claim[]
   meta: {

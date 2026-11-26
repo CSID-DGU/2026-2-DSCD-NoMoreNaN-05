@@ -3,7 +3,7 @@
  * 화면 코드와 분리해 둔 순수 함수예요.
  */
 import type { Claim, JobResultResponse } from '@/lib/api/types'
-import { LABEL_PRIORITY, LABEL_STYLES, LABELS, NEEDS_REVIEW, type Label } from '@/lib/labels'
+import { LABEL_PRIORITY, LABELS, NEEDS_REVIEW, type Label } from '@/lib/labels'
 
 /** 목록 아래 묶음 카드로 따로 모으는 라벨 */
 export const GROUPED_LABELS: readonly Label[] = ['OUT_OF_SCOPE', 'DISCLAIMER']
@@ -46,46 +46,18 @@ export function labelCounts(result: JobResultResponse): Record<Label, number> {
   return counts
 }
 
-const n = (label: Label, count: number) => `${LABEL_STYLES[label].name} ${count}개`
-
-/** 결과 맨 위 헤드라인·부제 — 칩·헤드라인은 제품 필터와 상관없이 영상 전체 기준(개발 노트 §6) */
-export function headline(result: JobResultResponse): { title: string; sub: string } {
+/**
+ * 결과 맨 위 제목 — 영상 전체 기준(제품 필터와 상관없음, 개발 노트 §6).
+ * '주장 {전체} 중 {위반+과장}개는 확인이 필요해요'. 이유는 바로 아래 AI 요약이 맡아요.
+ */
+export function headline(result: JobResultResponse): string {
   const counts = labelCounts(result)
   const total = result.summary.claims
   const review = NEEDS_REVIEW.reduce((sum, l) => sum + counts[l], 0)
 
-  const aside: string[] = []
-  if (counts.OUT_OF_SCOPE) aside.push(`검증 대상이 아닌 문장 ${counts.OUT_OF_SCOPE}개`)
-  if (counts.DISCLAIMER) aside.push(`면책 문구 ${counts.DISCLAIMER}개`)
-  const asideText = aside.length ? `${aside.join('와 ')}는 목록 아래에 따로 모았어요.` : ''
-  const supported = counts.SUPPORTED ? `일치하는 주장 ${counts.SUPPORTED}개는 등록 정보와 같${aside.length ? '고, ' : '아요.'}` : ''
-
-  // 확인할 것도, 일치한 것도 없으면(모두 검증 대상 아님·면책 문구) '신뢰 가능'이라고 하지 않아요
-  if (review === 0 && counts.SUPPORTED === 0) {
-    return {
-      title: '검증할 수 있는 주장이 없어요',
-      sub: [`주장 ${total}개가 모두 검증 대상이 아니거나 면책 문구예요.`, asideText].filter(Boolean).join(' '),
-    }
-  }
-
-  if (review === 0) {
-    return {
-      title: '신뢰 가능한 광고예요',
-      sub: [`주장 ${total}개 중 확인이 필요한 주장이 없어요.`, `${supported}${asideText}`].filter(Boolean).join(' '),
-    }
-  }
-
-  const products = result.products.length
-  const skipped = result.claims.filter((c) => c.skipped_reason).length
-  let sub: string
-  if (products > 1) {
-    sub = `제품 ${products}개가 나오는 광고예요.`
-    if (skipped) sub += ` 제품을 확인하지 못한 주장 ${skipped}개는 판정을 건너뛰었어요(판단 보류에 포함).`
-  } else {
-    const parts = NEEDS_REVIEW.filter((l) => counts[l] > 0).map((l) => n(l, counts[l]))
-    sub = [`${parts.join(', ')}예요.`, `${supported}${asideText}`].filter(Boolean).join(' ')
-  }
-  return { title: `주장 ${total}개 중 ${review}개는 확인이 필요해요`, sub }
+  if (review > 0) return `주장 ${total}개 중 ${review}개는 확인이 필요해요`
+  // 판단 보류가 섞여 있을 수 있어서 '문제없다'고 하지 않고, 위반·과장이 없다는 것만 말해요
+  return `주장 ${total}개 중 위반이나 과장으로 판정된 주장은 없어요`
 }
 
 /**
