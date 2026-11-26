@@ -99,5 +99,8 @@ export function toneColors(tone: LabelTone): LabelStyle {
  */
 export const LABEL_PRIORITY: readonly Label[] = ['VIOLATION', 'OVERCLAIM', 'UNCLEAR', 'SUPPORTED', 'OUT_OF_SCOPE']
 
-/** 확인 필요 = 위반 + 과장 + 판단 보류 (결과 화면 헤드라인, 개발 노트 §4) */
-export const NEEDS_REVIEW: readonly Label[] = ['VIOLATION', 'OVERCLAIM', 'UNCLEAR']
+/**
+ * 확인 필요 = 위반 + 과장 — 결과 화면 제목 숫자와 처음 골라 두는 라벨 칩이 같이 써요.
+ * 판단 보류는 틀렸다는 뜻이 아니라서 빼요(2026-11-26 결정).
+ */
+export const NEEDS_REVIEW: readonly Label[] = ['VIOLATION', 'OVERCLAIM']
