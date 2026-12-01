@@ -8,12 +8,13 @@ import argparse
 import json
 import os
 import sys
+import time
 from dataclasses import asdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from claim_process.claim_extraction.common import LLMClient                               # noqa: E402
+from claim_process.claim_extraction.common import POLL_SEC, LLMClient, follow, listed, mark_done  # noqa: E402
 from claim_process.claim_extraction.visual.claim import (VLM, SceneClaimExtractor,        # noqa: E402
                                            TextClaimExtractor)
 from claim_process.claim_extraction.visual.keyframe import (ChangeDetector, Frame, TextDetector,  # noqa: E402
@@ -61,7 +62,8 @@ def merge_frames(*lists: list[Frame]) -> list[Frame]:
     return sorted(seen.values(), key=lambda f: f.frame_index)
 
 
-def keyframes(video: Path, select: list[str], change_det, text_det) -> None:
+def keyframes(video: Path, select: list[str], change_det, text_det, offset: float = 0.0) -> None:
+    """offset: 조각 시작 시각. 저장하는 시각·frame_index를 영상 전체 기준으로 옮긴다(프레임 이미지 이름은 조각 기준)."""
     print(f"\n=== [keyframe] {video.name}")
     reader = VideoReader(video)
     data = {"video": video.name, "fps": reader.fps, "duration": round(reader.duration, 3)}
@@ -87,6 +89,14 @@ def keyframes(video: Path, select: list[str], change_det, text_det) -> None:
             f.path = str(path)
         data["frames"] = [asdict(f) for f in frames]
 
+    if offset:
+        shift = round(offset * reader.fps)
+        for t in data.get("text_spans", []):
+            t.update(start=round(t["start"] + offset, 3), end=round(t["end"] + offset, 3),
+                     t_rep=round(t["t_rep"] + offset, 3), frame_index=t["frame_index"] + shift)
+        for f in data.get("frames", []):
+            f.update(timestamp=round(f["timestamp"] + offset, 3), frame_index=f["frame_index"] + shift)
+        data["duration"] = round(offset + reader.duration, 3)
     reader.close()
     save(f"{video.stem}.keyframes.json", data)
 
@@ -132,9 +142,10 @@ def main():
     p.add_argument("target", nargs="*", type=Path, default=[INPUT_PATH])
     p.add_argument("--select", default="text", help="keyframes: VLM 입력 프레임 선택기 (change,text). 빈 값이면 프레임 없음")
     p.add_argument("--ocr", action="store_true", help="keyframes: text 선택기 없이도 OCR 글자 구간 생성")
+    p.add_argument("--follow", type=Path, help="keyframes·scene: 받는 중인 조각 폴더(chunks.csv)를 따라간다")
     args = p.parse_args()
-    videos = [v for t in args.target for v in list_inputs(t)]
-    if not videos:
+    videos = [] if args.follow else [v for t in args.target for v in list_inputs(t)]
+    if not videos and not args.follow:
         sys.exit(f"입력 영상이 없음: {args.target}")
 
     if args.stage == "keyframes":
@@ -146,6 +157,10 @@ def main():
                     if "text" in select or args.ocr else None)
         for v in videos:
             keyframes(v, select, change_det, text_det)
+        if args.follow:
+            for _, chunk, start, _ in follow(args.follow):
+                keyframes(chunk, select, change_det, text_det, start)
+                mark_done(args.follow, "keyframe", chunk.stem)
     elif args.stage == "text":
         extractor = TextClaimExtractor(LLMClient(LLM_BASE_URL, LLM_MODEL))
         for v in videos:
@@ -154,6 +169,12 @@ def main():
         extractor = SceneClaimExtractor(VLM(VLM_BASE_URL))
         for v in videos:
             scene_claims(v, extractor)
+        if args.follow:
+            for _, chunk, _, _ in follow(args.follow):
+                while chunk.stem not in listed(args.follow, "keyframe"):
+                    time.sleep(POLL_SEC)
+                scene_claims(chunk, extractor)
+                mark_done(args.follow, "scene", chunk.stem)
 
 
 if __name__ == "__main__":

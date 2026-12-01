@@ -19,7 +19,16 @@ def extraction_to_mapping(claims_doc: dict, url=None, title=None) -> list[dict]:
 
 
 def run(video_path: Path, run_dir: Path, url: str | None = None, title: str | None = None,
-        new_session: bool = False) -> list[dict]:
+        new_session: bool = False, chunks_dir: Path | None = None) -> list[dict] | None:
+    """chunks_dir가 있으면 받는 중인 조각을 따라가며 조각별로 추출한다(결과는 run_dir/chunk_out, 반환 None)."""
+    env = {k: v for k, v in os.environ.items() if k != "VIDEO_TITLE"}
+    if title:
+        env["VIDEO_TITLE"] = title
+    script = str(BACKEND_DIR / "claim_process" / "claim_extraction" / "main.py")
+    if chunks_dir is not None:
+        subprocess.run([sys.executable, script, "--chunks", str(chunks_dir), str(run_dir / "chunk_out")],
+                       check=True, cwd=BACKEND_DIR, start_new_session=new_session, env=env)
+        return None
     video_path = Path(video_path).resolve()
     out_dir = run_dir / "01_extraction"
     out_dir.mkdir(exist_ok=True)
@@ -29,10 +38,7 @@ def run(video_path: Path, run_dir: Path, url: str | None = None, title: str | No
     marker = out_dir / ".started"
     marker.write_bytes(b"")
     started = marker.stat().st_mtime
-    env = {k: v for k, v in os.environ.items() if k != "VIDEO_TITLE"}
-    if title:
-        env["VIDEO_TITLE"] = title
-    subprocess.run([sys.executable, str(BACKEND_DIR / "claim_process" / "claim_extraction" / "main.py"), str(video_path)],
+    subprocess.run([sys.executable, script, str(video_path)],
                    check=True, cwd=BACKEND_DIR, start_new_session=new_session, env=env)
     stem = video_path.stem
     for path in (DATA_DIR / "output").glob(glob.escape(stem) + ".*.json"):
