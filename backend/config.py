@@ -11,6 +11,7 @@ DB_VERSION = "2026-11-03T04:09:56.363154+00:00"
 NLI_MODEL = "Huffon/klue-roberta-base-nli"
 JOB_TTL_HOURS = 24
 CACHE_STEP_DELAY_SEC = (5, 10, 15)
+CHUNK_SEC = 10
 CORS_ORIGINS = [o.strip() for o in os.environ.get(
     "TRUEAD_CORS_ORIGINS",
     "http://210.94.179.19:9332,http://210.94.179.19:9321,http://localhost:5173").split(",") if o.strip()]

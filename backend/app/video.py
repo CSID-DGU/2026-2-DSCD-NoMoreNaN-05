@@ -1,9 +1,13 @@
 import re
+import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
+
+from config import CHUNK_SEC
 
 from .errors import ApiError
 
@@ -37,6 +41,9 @@ PHRASES = (
     "This video is unavailable",
 )
 
+# 파이프(yt-dlp → ffmpeg 조각)로 받지 못하는 host. 이 host는 조각 없이 지금 방식으로 받는다
+NO_PIPE = ()
+
 TRANSIENT = (
     # yt_dlp/extractor/youtube/_video.py:4068, 4072
     "requiring a captcha challenge",
@@ -44,12 +51,16 @@ TRANSIENT = (
 )
 
 
+def host_of(parts) -> str:
+    return re.sub(r"^(www|m)\.", "", parts.hostname or "")
+
+
 def check_url(url: str) -> None:
     try:
         parts = urlsplit(url)
     except ValueError:
         raise ApiError("URL_001") from None
-    host = re.sub(r"^(www|m)\.", "", parts.hostname or "")
+    host = host_of(parts)
     watch = host == "youtube.com" and parts.path == "/watch" and parse_qs(parts.query).get("v")
     if parts.scheme not in ("http", "https") or not (
             watch or any(re.fullmatch(p, parts.path) for p in PATHS.get(host, ()))):
@@ -72,7 +83,47 @@ def probe(url: str) -> tuple[str, str | None, float | None]:
     return info["id"], info.get("title"), None if duration is None else float(duration)
 
 
+def piped(url: str) -> bool:
+    return host_of(urlsplit(url)) not in NO_PIPE
+
+
 def download(url: str, run_dir: Path, video_id: str) -> Path:
+    """전체 mp4와 함께 chunks/에 조각과 조각 목록(chunks.csv)을 쓴다. 끝나면 chunks/.done, 실패면 .failed.
+    NO_PIPE host는 조각 없이 mp4만."""
+    if not piped(url):
+        return download_whole(url, run_dir, video_id)
+    chunks = run_dir / "chunks"
+    chunks.mkdir(exist_ok=True)
+    path = run_dir / f"{video_id}.mp4"
+    codes = None
+    try:
+        yt = subprocess.Popen([sys.executable, "-m", "yt_dlp", "--no-playlist", "-q", "-f", "bestvideo+bestaudio/best",
+                               "-S", "vcodec:h264,acodec:aac", "--merge-output-format", "mp4", "-o", "-", url],
+                              stdout=subprocess.PIPE, start_new_session=True)
+        ff = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
+                               "-map", "0", "-c", "copy", "-movflags", "+faststart", str(path),
+                               "-map", "0", "-c", "copy", "-f", "segment", "-segment_time", str(CHUNK_SEC),
+                               "-segment_format", "mp4", "-reset_timestamps", "1",
+                               "-segment_list", str(chunks / "chunks.csv"), "-segment_list_type", "csv",
+                               str(chunks / f"{video_id}_c%03d.mp4")],
+                              stdin=yt.stdout, start_new_session=True)
+        yt.stdout.close()
+        codes = (yt.wait(), ff.wait())
+    finally:
+        # 조각을 따라가는 추출 프로세스는 이 표시로 끝난다
+        (chunks / (".done" if codes == (0, 0) else ".failed")).touch()
+    if codes != (0, 0):
+        raise RuntimeError(f"다운로드 실패 (yt-dlp {codes[0]}, ffmpeg {codes[1]})")
+    return path
+
+
+def h264(path: Path) -> bool:
+    codec = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                     "stream=codec_name", "-of", "csv=p=0", str(path)], text=True).strip()
+    return codec == "h264"
+
+
+def download_whole(url: str, run_dir: Path, video_id: str) -> Path:
     opts = {"quiet": True, "noplaylist": True,
             "outtmpl": str(run_dir / f"{video_id}.%(ext)s"),
             "format": "bestvideo+bestaudio/best", "merge_output_format": "mp4",

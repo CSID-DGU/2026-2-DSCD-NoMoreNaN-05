@@ -16,9 +16,10 @@ class Transcriber:
             forced_aligner_kwargs=dict(dtype=torch.bfloat16, device_map=device),
         )
 
-    def transcribe(self, wav: Path, language: str = "Korean", context: str = "") -> tuple[str, list[Word]]:
+    def transcribe(self, wav: Path | tuple, language: str = "Korean", context: str = "") -> tuple[str, list[Word]]:
+        """wav: 파일 경로 또는 (샘플, sr)."""
         result = self.model.transcribe(
-            audio=str(wav), context=context, language=language, return_time_stamps=True
+            audio=wav if isinstance(wav, tuple) else str(wav), context=context, language=language, return_time_stamps=True
         )[0]
         words = [
             Word(t.text, round(float(t.start_time), 3), round(float(t.end_time), 3))

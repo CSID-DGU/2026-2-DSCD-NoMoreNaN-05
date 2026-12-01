@@ -27,3 +27,8 @@ python claim_process/scripts/run_all.py --from {claims|claims_with_db} <json>   
 | `02_claims_with_db.json`, `02_product_mapping_audit.json`, `02_product_mapping_summary.json` | 제품 매핑 |
 | `03_verdict_b.json`, `03_nli_results.json` | 판정 B (mechanism_b 형식, NLI 상세) |
 | `04_final_results.json`, `04_final_summary.json` | 판정 A + 병합. 전체 실행(`main.py`·`run_all.py`)과 API 모두 `explanation` 단계에서 `explanation`을 넣는다 |
+| `chunks/` | API 조각 모드: 조각 mp4, `chunks.csv`(`파일명,시작,끝`), 브랜치별 끝낸 조각 `<branch>.list`, 다운로드 끝 `.done`/실패 `.failed` |
+| `chunk_out/<k>/`, `chunk_out/list` | 조각별 추출 결과(`data/output/<영상>_c<k>.*.json` 복사본)와 끝낸 조각 목록 |
+| `chunk_verify/<k>/`, `chunk_verify/final/` | 조각별 매핑·검증 산출물(02·03·04), `final/`은 마지막 보류 주장 검증. 01~04는 이를 합친 결과 |
+
+API 조각 모드에서 `claim_verification/chunked.py`가 `chunk_out/list`를 따라가며 조각 제품을 `(product_name, brand_name, manufacturing_report_number)` 키로 영상 단위 `p01…`에 모아 매핑하고, 확정 제품의 주장을 `verdict_b`→`verdict_a`로 검증한다. 추출이 끝나면 경계 시각 ±0.5초에 걸친 두 조각 주장 쌍을 정렬과 같은 규칙(정규형 일치, LLM 판정 SAME + `merge_safe`)으로 합치고 `(t_start, t_end)` 순으로 `c01…`을 다시 붙인다.

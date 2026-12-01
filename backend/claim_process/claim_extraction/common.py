@@ -1,10 +1,12 @@
 """audio·visual·alignment 공용. 두 conda env에서 모두 import하므로 표준 라이브러리만 쓴다."""
 import json
 import re
+import time
 import unicodedata
 import urllib.request
 from collections import Counter
 from decimal import Decimal
+from pathlib import Path
 
 from claim_process.prompt import load, render
 
@@ -220,3 +222,58 @@ def parse_json_object(text: str) -> dict:
     if start == -1 or end == -1:
         raise ValueError(f"JSON 객체를 찾지 못함:\n{text}")
     return json.loads(text[start : end + 1])
+
+
+# ── 조각 따라가기 ───────────────────────────────────────
+POLL_SEC = 0.5
+
+
+def read_rows(path: Path) -> list[tuple[str, float, float]]:
+    """`이름,시작,끝` 줄 목록. 줄바꿈으로 끝나지 않은 마지막 줄은 아직 쓰는 중이라 뺀다."""
+    if not path.exists():
+        return []
+    lines = path.read_text(encoding="utf-8").split("\n")[:-1]
+    return [(n, float(s), float(e)) for n, s, e in (line.rsplit(",", 2) for line in lines)]
+
+
+def chunk_rows(chunks_dir: Path) -> tuple[list[tuple[str, float, float]], bool]:
+    """(완성된 조각 목록, 다운로드 끝남). 다운로드 실패(.failed)·작업 폴더 삭제면 예외."""
+    if not chunks_dir.is_dir() or (chunks_dir / ".failed").exists():
+        raise RuntimeError(f"영상 받기 실패: {chunks_dir}")
+    done = (chunks_dir / ".done").exists()       # 목록보다 먼저 봐야 done일 때 목록이 완전하다
+    return read_rows(chunks_dir / "chunks.csv"), done
+
+
+def follow(chunks_dir: Path):
+    """받는 중인 조각을 완성 순서대로 (k, 조각 경로, 시작, 끝)으로 낸다. 다운로드가 끝나면 남은 조각까지 내고 끝."""
+    k = 0
+    while True:
+        rows, done = chunk_rows(chunks_dir)
+        for name, start, end in rows[k:]:
+            yield k, chunks_dir / name, start, end
+            k += 1
+        if done:
+            return
+        time.sleep(POLL_SEC)
+
+
+def is_last(chunks_dir: Path, k: int) -> bool:
+    """조각 k 뒤에 조각이 더 오는지 알 수 있을 때까지 기다린다."""
+    while True:
+        rows, done = chunk_rows(chunks_dir)
+        if len(rows) > k + 1:
+            return False
+        if done:
+            return True
+        time.sleep(POLL_SEC)
+
+
+def mark_done(chunks_dir: Path, branch: str, stem: str) -> None:
+    with (chunks_dir / f"{branch}.list").open("a", encoding="utf-8") as f:
+        f.write(stem + "\n")
+
+
+def listed(chunks_dir: Path, branch: str) -> set[str]:
+    """브랜치가 끝낸 조각 stem."""
+    path = chunks_dir / f"{branch}.list"
+    return set(path.read_text(encoding="utf-8").split("\n")[:-1]) if path.exists() else set()

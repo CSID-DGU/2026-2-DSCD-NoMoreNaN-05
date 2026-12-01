@@ -16,11 +16,18 @@ MIN_FREE_GB보다 적으면 실행하지 않는다. 큰 모델은 부족한 만�
 scene(VLM)은 FRAME_SELECT 중 하나라도 켜져 있으면 ON. 화면 글자 Claim과 시각 Claim을 VLM이 함께 낸다.
   gpt-oss-120b 서버 내림 (띄운 경우)
 
+python main.py --chunks <조각 폴더> <결과 폴더>   # API 조각 모드
+  받는 중인 조각(chunks.csv)을 따라간다. audio·keyframe·scene 프로세스가 모델을 한 번 올리고 조각을 차례로 처리하며,
+  조각마다 켠 브랜치가 끝나면 [text →] alignment를 조각 stem(<영상>_c<k>)으로 돌려 결과 폴더에 모은다.
+  음성은 앞 조각의 미확정 버퍼를 이어 인식하고 완결된 문장만 그 조각 결과로 낸다. 시각은 모두 영상 전체 기준.
+
 서버가 이미 떠 있으면 그대로 쓰고 내리지 않는다. 그 서버의 카드 번호는 SERVER_GPUS=0,1 처럼 넘긴다
 (이 컨테이너의 nvidia-smi는 프로세스 이름을 보여 주지 않음).
 """
+import glob
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -31,6 +38,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT))
+from claim_process.claim_extraction.common import POLL_SEC, follow, listed     # noqa: E402
 INPUT_PATH = ROOT / "data"
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".avi"}     # audio·visual 입력 공통 확장자
 
@@ -140,9 +149,9 @@ def prepare_inputs(target: Path) -> list[str]:
 
 
 def run(env: str, script: str, args: list[str], stage: str | None = None, exclude: set[int] = frozenset(),
-        label: str = "") -> None:
+        label: str = "", procs: dict | None = None) -> None:
     """stage가 있으면 그 단계 몫으로 GPU 한 장을 고른다. None이면 서버 API만 부르는 단계.
-    label이 있으면 출력 줄마다 [label]을 붙인다(병렬 실행)."""
+    label이 있으면 출력 줄마다 [label]을 붙인다(병렬 실행). procs가 있으면 프로세스를 procs[label]에 둔다."""
     python = env_python(env)
     extra = {}
     if stage:
@@ -157,6 +166,8 @@ def run(env: str, script: str, args: list[str], stage: str | None = None, exclud
              "LLM_BASE_URL": LLM_BASE_URL, "VLM_BASE_URL": VLM_BASE_URL, **extra},
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
+    if procs is not None:
+        procs[label] = proc
     for line in proc.stdout:
         print(prefix + line, end="", flush=True)
     if proc.wait() != 0:
@@ -290,5 +301,91 @@ def main():
     print(f"\n완료. 결과: {ROOT / 'data' / 'output'}")
 
 
+def chunkable() -> bool:
+    """조각 모드는 ASR context·변화 프레임 선택기가 꺼져 있을 때만. 켜져 있으면 영상 전체 흐름."""
+    return not ASR_CONTEXT_FROM_OCR and not FRAME_SELECT["change"]
+
+
+def main_chunks(chunks_dir: Path, out_dir: Path) -> None:
+    """따라가기 프로세스는 끝낸 조각을 <조각 폴더>/<브랜치>.list에 적는다. 조각 결과는 <결과 폴더>/<k>/에 복사하고
+    <결과 폴더>/list에 `k,시작,끝`을 한 줄 쓴다."""
+    select = [k for k, v in FRAME_SELECT.items() if v]
+    scene_on = bool(select)
+    ocr_on = FRAME_SELECT["text"] or BRANCHES["text"]
+    on = [b for b, v in BRANCHES.items() if v] + (["scene"] if scene_on else [])
+    if not on:
+        sys.exit("브랜치가 모두 꺼져 있음")
+    out_dir.mkdir(exist_ok=True)
+    marker = out_dir / ".started"
+    marker.write_bytes(b"")
+    started = marker.stat().st_mtime
+    exclude: set[int] = set()
+    llm = vlm = None
+    procs: dict[str, subprocess.Popen] = {}
+    failed: list[str] = []
+    try:
+        llm = start_llm(exclude)
+        wait_ready("LLM", llm, LLM_BASE_URL)
+        if "scene" in on:
+            vlm = start_vlm(exclude)
+
+        lanes = {}
+        if scene_on or ocr_on:
+            ocr = ["--ocr"] if BRANCHES["text"] else []
+            lanes["keyframe"] = lambda: run(VISUAL_ENV, "visual/main.py",
+                                            ["keyframes", "--follow", str(chunks_dir), "--select", ",".join(select), *ocr],
+                                            "keyframe", exclude, "keyframe", procs)
+        if "audio" in on:
+            lanes["audio"] = lambda: run(AUDIO_ENV, "audio/main.py", ["--follow", str(chunks_dir)],
+                                         "audio", exclude, "audio", procs)
+        if "scene" in on:
+            def scene():
+                wait_ready("VLM", vlm, VLM_BASE_URL)
+                run(VISUAL_ENV, "visual/main.py", ["scene", "--follow", str(chunks_dir)], label="scene", procs=procs)
+                stop_server("VLM", vlm)
+            lanes["scene"] = scene
+
+        def body(name, fn):
+            try:
+                fn()
+            except BaseException as e:
+                print(f"[{name}] 실패: {e}", flush=True)
+                failed.append(name)
+
+        threads = [threading.Thread(target=body, args=(n, fn), daemon=True) for n, fn in lanes.items()]
+        for t in threads:
+            t.start()
+
+        for k, chunk, start, end in follow(chunks_dir):
+            while not all(chunk.stem in listed(chunks_dir, b) for b in lanes):
+                if failed:
+                    sys.exit(f"실패: {failed}")
+                time.sleep(POLL_SEC)
+            if "text" in on:
+                run(VISUAL_ENV, "visual/main.py", ["text", str(chunk)], label="text")
+            run(ALIGN_ENV, "alignment/main.py", [str(chunk), "--branches", ",".join(on)])
+            dst = out_dir / f"{k:03d}"
+            dst.mkdir(exist_ok=True)
+            for path in (ROOT / "data" / "output").glob(glob.escape(chunk.stem) + ".*.json"):
+                if "." not in path.name[len(chunk.stem) + 1:-5] and path.stat().st_mtime >= started:
+                    shutil.copy2(path, dst / path.name)
+            with (out_dir / "list").open("a", encoding="utf-8") as f:
+                f.write(f"{k:03d},{start},{end}\n")
+        for t in threads:
+            t.join()
+        if failed:
+            sys.exit(f"실패: {failed}")
+    finally:
+        for proc in procs.values():
+            if proc.poll() is None:
+                proc.terminate()
+        stop_server("LLM", llm)
+        stop_server("VLM", vlm)
+    print(f"\n완료. 결과: {out_dir}")
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--chunks"]:
+        main_chunks(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        main()

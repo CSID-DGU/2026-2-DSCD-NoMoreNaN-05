@@ -34,9 +34,11 @@ def fill_missing(videos: list[dict], records: list[dict]) -> list[dict]:
     return out
 
 
-def run(videos: list[dict], run_dir, model_name: str = NLI_MODEL) -> dict:
+def run(videos: list[dict], run_dir, model_name: str = NLI_MODEL, scorer=None) -> dict:
+    """scorer: 이미 올린 NLIScorer(여러 번 실행할 때). 없으면 model_name으로 올린다."""
     grouped, _ = run_effect.from_claims_with_db(videos)
-    scorer = nli.NLIScorer(model_name)
+    if scorer is None:
+        scorer = nli.NLIScorer(model_name)
     verifier = verify.Verifier(scorer=scorer)
     results = [verifier.verify_video(x, hyp_source="both") for x in grouped]
     overclaim.add_reverse_scores(results, scorer)
