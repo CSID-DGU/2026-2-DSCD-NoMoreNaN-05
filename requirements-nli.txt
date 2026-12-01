@@ -1,0 +1,5 @@
+-r requirements.txt
+# Transformers v4 API and explicit weights_only loading used by the server.
+torch>=2.6,<3
+transformers==4.57.6
+huggingface-hub==0.36.2

@@ -1,0 +1,2 @@
+# Agent core uses Python 3.12+ standard library and a separately installed,
+# logged-in native Codex CLI. Install requirements-nli.txt for local real NLI.
