@@ -38,7 +38,7 @@ export function ResultSummary({ result }: { result: JobResultResponse }) {
             </span>
             <span className="text-meta text-text-tertiary">AI가 판정 결과를 읽고 쓴 요약이에요</span>
           </div>
-          <p className="text-body whitespace-pre-line text-text-primary">{summary}</p>
+          <p className="text-[20px] leading-[30px] font-normal whitespace-pre-line text-text-primary">{summary}</p>
         </section>
       )}
     </section>
