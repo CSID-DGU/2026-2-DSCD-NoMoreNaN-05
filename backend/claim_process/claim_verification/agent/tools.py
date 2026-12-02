@@ -5,7 +5,11 @@ import operator
 import re
 from decimal import Decimal, InvalidOperation
 
-from claim_process.claim_verification.product_mapping.src.claim_type_db_format import ARRAYS, DB_ALIASES, TYPE_FIELDS
+from claim_process.claim_verification.product_mapping.src.claim_type_db_format import (
+    ARRAYS,
+    DB_ALIASES,
+    TYPE_FIELDS,
+)
 from config import AGENT_DICT_TOP_K, AGENT_DICT_VALUE_CHARS, NLI_NONE, NLI_STRONG
 
 from .reference.nutrients import DAILY_VALUES, canonical

@@ -1,11 +1,19 @@
 """조각 모드 검증. run: 추출이 끝낸 조각(chunk_out/list)을 따라가며 제품 등록·매핑·검증.
 finalize: 경계 중복 통합 → claim_id 재번호 → 01·02·03·04 결합 파일."""
+import itertools
 import time
 from pathlib import Path
 
 from claim_process.claim_extraction.alignment import main as align
 from claim_process.claim_extraction.alignment.aligner import BRANCH_PRIORITY, Aligner
-from claim_process.claim_extraction.common import POLL_SEC, LLMClient, canon_equal, keep, merge_safe, read_rows
+from claim_process.claim_extraction.common import (
+    POLL_SEC,
+    LLMClient,
+    canon_equal,
+    keep,
+    merge_safe,
+    read_rows,
+)
 from claim_process.claim_extraction.extraction import extraction_to_mapping
 from claim_process.claim_verification import agent, product_mapping
 from claim_process.claim_verification.agent.merge import summarize, video_info
@@ -144,7 +152,7 @@ def boundary_pairs(v: Verifier) -> list[tuple[dict, dict]]:
     조각 k+1의 t_start ≤ b + EDGE_SEC 이고 t_end ≥ b − EDGE_SEC 인 주장."""
     ks = sorted(v.starts)
     pairs = []
-    for a, b in zip(ks, ks[1:]):
+    for a, b in itertools.pairwise(ks):
         t = v.starts[b]
         left = [c for c in v.claims if v.chunk_of[c["claim_id"]] == a and c["t_end"] >= t - EDGE_SEC]
         right = [c for c in v.claims if v.chunk_of[c["claim_id"]] == b
