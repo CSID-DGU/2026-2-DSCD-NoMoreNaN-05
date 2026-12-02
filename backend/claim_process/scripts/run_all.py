@@ -6,13 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import argparse
 import shutil
 
-from claim_process.claim_verification import (
-    adapters,
-    explanation,
-    product_mapping,
-    verdict_a,
-    verdict_b,
-)
+from claim_process.claim_verification import agent, explanation, product_mapping
 from files import load_json, new_run_dir
 
 
@@ -29,9 +23,7 @@ def main():
     else:
         shutil.copyfile(args.input, run_dir / "02_claims_with_db.json")
         videos = load_json(args.input)
-    b = verdict_b.run(videos, run_dir)
-    verdict_a.run(videos, adapters.b_records(b), run_dir, input_path=run_dir / "02_claims_with_db.json",
-                  b_path=run_dir / "03_verdict_b.json")
+    agent.run(videos, run_dir, input_path=run_dir / "02_claims_with_db.json")
     explanation.run(run_dir)
     print(run_dir)
 

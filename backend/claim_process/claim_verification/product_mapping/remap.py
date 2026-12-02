@@ -67,6 +67,7 @@ def remap(videos, dsn, pairs_path, threshold, db_version, input_path=None):
                 full = db.execute('SELECT * FROM products WHERE product_id = %s',
                                   (chosen['product_id'],)).fetchone() if chosen else None
                 exported = build_product(product, {'product':{'match':{'status': status, 'method': method}}}, full, len(ids))
+                exported['product_id'] = chosen['product_id'] if chosen else None
                 result['products'].append(exported)
                 audits.append(dict(video_id=video['video_id'], url=video.get('url'), **product,
                     status=status, reason=reason, route=route, top_name_score=score,

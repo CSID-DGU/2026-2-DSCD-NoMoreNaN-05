@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from psycopg.types.json import Jsonb
 
 from app import cache, jobs, llm, video, worker
-from claim_process.claim_verification import adapters, explanation, verdict_a, verdict_b
+from claim_process.claim_verification import agent, explanation
 from config import BACKEND_DIR, DB_VERSION
 from files import load_json, save_json
 
@@ -82,9 +82,8 @@ def seed(item: dict, ytid: str, title: str | None, expected: list[dict]) -> dict
     v = {**item, "video_id": ytid, "title": title}
     input_path = run_dir / "02_claims_with_db.json"
     save_json(input_path, [v])
-    b = verdict_b.run([v], run_dir)
-    verdict_a.run([v], adapters.b_records(b), run_dir, input_path=input_path, b_path=run_dir / "03_verdict_b.json")
     llm.wait()
+    agent.run([v], run_dir, input_path=input_path)
     explanation.run(run_dir)
     result = load_json(run_dir / "04_final_results.json")
     ok = result["meta"]["db_version"][:1] == [DB_VERSION] and all(
