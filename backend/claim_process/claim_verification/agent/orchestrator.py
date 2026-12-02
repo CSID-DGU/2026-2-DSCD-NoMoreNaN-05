@@ -11,7 +11,9 @@ from ..labels import DISCLAIMER, OUT_OF_SCOPE
 from . import skills, worker
 
 EFFICACY, RESTRICTED = "efficacy", "restricted-wording"
-DIRECT = {(DISCLAIMER, "DISCLAIMER"), (OUT_OF_SCOPE, "NOT_VERIFIABLE_TYPE"), (OUT_OF_SCOPE, "NOT_A_CLAIM")}
+DIRECT = {(DISCLAIMER, "DISCLAIMER"), (OUT_OF_SCOPE, "NOT_VERIFIABLE_TYPE"), (OUT_OF_SCOPE, "NOT_A_CLAIM"),
+          (OUT_OF_SCOPE, "SALES_OR_RANK"), (OUT_OF_SCOPE, "OTHER_CERTIFICATION"),
+          (OUT_OF_SCOPE, "NOT_PRODUCT_CLAIM"), (OUT_OF_SCOPE, "SOURCE_OR_REVIEW")}
 PRODUCT_NOT_FOUND, PRODUCT_UNRESOLVED, NO_PRODUCT_REF = "PRODUCT_NOT_FOUND", "PRODUCT_UNRESOLVED", "NO_PRODUCT_REF"
 
 SYSTEM = render(load("agent_orchestrator", "SKILLS"), SKILLS="\n".join(
@@ -22,7 +24,7 @@ CALL_WORKER = {"type": "function", "function": {
                    "Worker의 판정(checks), needs, 그 Worker가 쓴 Tool 입출력 요약(tool_calls)을 돌려줍니다.",
     "parameters": {"type": "object", "properties": {
         "skill": {"type": "string", "enum": list(skills.NAMES), "description": "Worker가 따를 Skill"},
-        "claim_part": {"type": "string", "description": "주장 원문에서 이 Worker가 맡을 부분 (원문 그대로)"},
+        "claim_part": {"type": "string", "description": "주장 원문에서 이 Worker가 맡을 부분 (원문 그대로). 원료·항목은 8개 이하"},
         "context": {"type": "string", "description": "Worker에게 넘길 참고 내용. 없으면 빈 문자열"},
         "feedback": {"type": "string", "description": "다시 확인할 내용. 재호출일 때만"}},
         "required": ["skill", "claim_part"]}}}

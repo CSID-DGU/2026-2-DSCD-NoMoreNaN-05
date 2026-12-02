@@ -9,11 +9,12 @@ import time
 import traceback
 from urllib.parse import parse_qs, urlsplit
 
+import psycopg
 from psycopg.types.json import Jsonb
 
 from app import cache, jobs, llm, video, worker
 from claim_process.claim_verification import agent, explanation
-from config import BACKEND_DIR, DB_VERSION
+from config import BACKEND_DIR, DB_VERSION, REF_DSN
 from files import load_json, save_json
 
 ROOT = BACKEND_DIR.parents[1]
@@ -28,6 +29,10 @@ INSERT = """
 INSERT INTO results (video_id, url, title, duration_sec, db_version, job_id, cached_at, result, video)
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
 ON CONFLICT (video_id) DO NOTHING
+"""
+PRODUCT_ID = """
+SELECT product_id FROM products
+WHERE manufacturing_report_number = %s AND product_name = %s AND company_name = %s
 """
 
 
@@ -47,20 +52,29 @@ def duration(path: Path) -> float:
 
 def label_diff(result: dict, expected: list[dict]) -> dict:
     mine = {(r["product_ref"], r["claim_id"]): r for r in result["results"]}
-    diff = {"rows": len(result["results"]), "expected_rows": len(expected), "missing": 0,
-            "A": 0, "B": 0, "final": 0, "any": 0}
+    diff = {"rows": len(result["results"]), "expected_rows": len(expected), "missing": 0, "final": 0}
     for e in expected:
         r = mine.get((e["product_ref"], e["claim_id"]))
         if r is None:
             diff["missing"] += 1
-            continue
-        a = [(x or {}).get("label") for x in (r["A"], e["A"])]
-        b = [(x or {}).get("label") for x in (r["B"], e["B"])]
-        d = {"A": a[0] != a[1], "B": b[0] != b[1], "final": r["final_label"] != e["final_label"]}
-        for k, v in d.items():
-            diff[k] += v
-        diff["any"] += any(d.values())
+        else:
+            diff["final"] += r["final_label"] != e["final_label"]
     return diff
+
+
+def product_ids(item: dict) -> bool:
+    """확정 제품마다 참조 DB의 product_id를 채운다. 신고번호·제품명·회사명으로 정확히 1행이 아니면 False."""
+    with psycopg.connect(REF_DSN) as con:
+        for p in item["products"]:
+            if p["match"]["status"] != "confirmed":
+                p["product_id"] = None
+                continue
+            rows = con.execute(PRODUCT_ID, (p["manufacturing_report_number"], p["match"]["matched_name"],
+                                            p["match"]["matched_company"])).fetchall()
+            if len(rows) != 1:
+                return False
+            p["product_id"] = rows[0][0]
+    return True
 
 
 def seed(item: dict, ytid: str, title: str | None, expected: list[dict]) -> dict:
@@ -69,6 +83,8 @@ def seed(item: dict, ytid: str, title: str | None, expected: list[dict]) -> dict
         return {"status": "exists" if hit(ytid) else "existing-miss"}
     if not item["claims"] or worker.mapping_all_failed([item]):
         return {"status": "skip", "reason": "mapping"}
+    if not product_ids(item):
+        return {"status": "skip", "reason": "product_id"}
     run_dir = WORK_DIR / "runs" / ytid
     run_dir.mkdir(parents=True, exist_ok=True)
     mp4 = VIDEO_DIR / f"{item['video_id']}.mp4"
