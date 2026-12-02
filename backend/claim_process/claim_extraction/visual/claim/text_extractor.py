@@ -23,7 +23,7 @@ class TextClaimExtractor:
     def build(items: list[dict], spans: list[dict]) -> list[dict]:
         by_id = {s["span_id"]: s for s in spans}
         rows = []
-        for it in check_items(items, "text"):
+        for it in check_items(items):
             text = (it.get("text") or "").strip()
             used = [by_id[j] for j in it.get("span_ids") or [] if j in by_id]
             if not norm(text) or not used:

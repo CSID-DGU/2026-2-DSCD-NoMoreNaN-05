@@ -10,12 +10,8 @@ from files import load_json, save_json
 
 
 def extraction_to_mapping(claims_doc: dict, url=None, title=None) -> list[dict]:
-    claims = []
-    for claim in claims_doc["claims"]:
-        claim_type = claim["claim_type"]
-        claims.append({**claim, "claim_type": [claim_type] if isinstance(claim_type, str) else claim_type})
     return [{"video_id": claims_doc["video_id"], "url": url, "title": title,
-             "products": claims_doc["products"], "claims": claims}]
+             "products": claims_doc["products"], "claims": [{**c} for c in claims_doc["claims"]]}]
 
 
 def run(video_path: Path, run_dir: Path, url: str | None = None, title: str | None = None,

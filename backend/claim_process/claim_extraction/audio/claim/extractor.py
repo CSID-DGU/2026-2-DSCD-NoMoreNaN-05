@@ -25,7 +25,7 @@ class ClaimExtractor:
         by_id = {s.id: s for s in segments}
         body = keep(tl.text)
         claims = []
-        for it in check_items(items, "audio"):
+        for it in check_items(items):
             text = (it.get("text") or "").strip()
             key = keep(text)
             if not key:

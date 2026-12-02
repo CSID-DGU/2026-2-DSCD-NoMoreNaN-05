@@ -13,22 +13,22 @@
 (가) 제목 줄 + 결과 줄 → 한 주장
 [26] 20.0~23.0초: 황기 추출물 등 복합물 (HT042) 인체적용 시험결과
 [18] 20.0~21.0초: 12주 후 섭취군 2.25cm, 비섭취군 1.92cm 성장 확인!
-→ {"text": "황기 추출물 등 복합물 (HT042) 인체적용 시험결과: 12주 후 섭취군 2.25cm, 비섭취군 1.92cm 성장 확인!", "claim_type": ["QUANTITY", "EFFECT"], "ingredients": ["황기 추출물 등 복합물(HT042)"], "effect": "키 성장", "quantity": "12주 후 섭취군 2.25cm, 비섭취군 1.92cm", "intake_basis": null, "span_ids": [26, 18]}
+→ {"text": "황기 추출물 등 복합물 (HT042) 인체적용 시험결과: 12주 후 섭취군 2.25cm, 비섭취군 1.92cm 성장 확인!", "ingredients": ["황기 추출물 등 복합물(HT042)"], "effect": "키 성장", "quantity": "12주 후 섭취군 2.25cm, 비섭취군 1.92cm", "intake_basis": null, "span_ids": [26, 18]}
 (나) 두 줄로 나뉜 결과 문장 → 한 주장
 [22] 20.0~23.0초: 12주 후 3.3mm (대조군 대비 17%)
 [23] 20.0~23.0초: 유의적 추가 성장 확인!
-→ {"text": "12주 후 3.3mm (대조군 대비 17%) 유의적 추가 성장 확인!", "claim_type": ["QUANTITY", "EFFECT"], "ingredients": [], "effect": "대조군 대비 유의적 추가 키 성장", "quantity": "12주 후 3.3mm; 대조군 대비 17%", "intake_basis": null, "span_ids": [22, 23]}
+→ {"text": "12주 후 3.3mm (대조군 대비 17%) 유의적 추가 성장 확인!", "ingredients": [], "effect": "대조군 대비 유의적 추가 키 성장", "quantity": "12주 후 3.3mm; 대조군 대비 17%", "intake_basis": null, "span_ids": [22, 23]}
 (다) 라벨 하나에 "및"으로 이어진 값 → 한 주장 (오인식 "사험" 교정)
 [16] 20.0~20.5초: ·사험기간 및 섭취량: 12주, 황기 추출물 등 복합물 1.5g/day
-→ {"text": "시험기간 및 섭취량: 12주, 황기 추출물 등 복합물 1.5g/day", "claim_type": ["QUANTITY"], "ingredients": ["황기 추출물 등 복합물"], "effect": null, "quantity": "12주; 1.5g/day", "intake_basis": null, "span_ids": [16]}
+→ {"text": "시험기간 및 섭취량: 12주, 황기 추출물 등 복합물 1.5g/day", "ingredients": ["황기 추출물 등 복합물"], "effect": null, "quantity": "12주; 1.5g/day", "intake_basis": null, "span_ids": [16]}
 (라) 오인식 교정
 [14] 20.0~20.5초: ·사험기관: 국내 대화병원 (경희 대화교) RCT 인체적용시험
-→ {"text": "시험기관: 국내 대학병원(경희대학교) RCT 인체적용시험", "claim_type": ["CERTIFICATION"], "ingredients": [], "effect": null, "quantity": null, "intake_basis": null, "span_ids": [14]}
-(마) 면책·개인차 문구 → EFFECT
+→ {"text": "시험기관: 국내 대학병원(경희대학교) RCT 인체적용시험", "ingredients": [], "effect": null, "quantity": null, "intake_basis": null, "span_ids": [14]}
+(마) 면책·개인차 문구
 [25] 20.0~23.0초: ·인체 적용 시험 결과가 모든 사람에게 동일하게 나타내는 것은 아닙니다.
-→ {"text": "인체 적용 시험 결과가 모든 사람에게 동일하게 나타나는 것은 아닙니다.", "claim_type": ["EFFECT"], "ingredients": [], "effect": "인체적용시험 결과에 개인차가 있음", "quantity": null, "intake_basis": null, "span_ids": [25]}
+→ {"text": "인체 적용 시험 결과가 모든 사람에게 동일하게 나타나는 것은 아닙니다.", "ingredients": [], "effect": "인체적용시험 결과에 개인차가 있음", "quantity": null, "intake_basis": null, "span_ids": [25]}
 출력: JSON 배열만. 예:
-[{"text": "KAIST 카이스트 박사 특허원료로 공동개발", "claim_type": ["PERSON_CREDENTIAL", "CERTIFICATION"], "ingredients": [], "effect": null, "quantity": null, "intake_basis": null, "span_ids": [3]},
- {"text": "뉴질랜드 우유칼슘 12,000 mg", "claim_type": ["COMPOSITION", "QUANTITY"], "ingredients": ["우유칼슘"], "effect": null, "quantity": "12,000 mg", "intake_basis": null, "span_ids": [7]},
- {"text": "제조원: (주)○○바이오", "claim_type": ["ETC"], "ingredients": [], "effect": null, "quantity": null, "intake_basis": null, "span_ids": [20]}]
+[{"text": "KAIST 카이스트 박사 특허원료로 공동개발", "ingredients": [], "effect": null, "quantity": null, "intake_basis": null, "span_ids": [3]},
+ {"text": "뉴질랜드 우유칼슘 12,000 mg", "ingredients": ["우유칼슘"], "effect": null, "quantity": "12,000 mg", "intake_basis": null, "span_ids": [7]},
+ {"text": "제조원: (주)○○바이오", "ingredients": [], "effect": null, "quantity": null, "intake_basis": null, "span_ids": [20]}]
 없으면 [].

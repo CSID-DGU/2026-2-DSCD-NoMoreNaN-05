@@ -25,7 +25,7 @@ class SceneClaimExtractor:
             except ValueError as e:
                 print(f"  [skip] frame #{f['frame_index']}: {e}")
                 continue
-            for it in check_items(items, f"scene #{f['frame_index']}"):
+            for it in check_items(items):
                 text = (it.get("text") or "").strip()
                 if not norm(text):
                     continue
