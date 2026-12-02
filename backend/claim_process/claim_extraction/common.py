@@ -8,13 +8,11 @@ from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 
-from claim_process.prompt import load, render
+from claim_process.prompt import load
 
-CLAIM_TYPES = ("EFFECT", "QUANTITY", "COMPOSITION", "CERTIFICATION", "PERSON_CREDENTIAL", "ETC")
-CLAIM_FIELDS = ("text", "claim_type", "ingredients", "effect", "quantity", "intake_basis")
+CLAIM_FIELDS = ("text", "ingredients", "effect", "quantity", "intake_basis")
 
-TYPE_RULES = load("common_claim_types")
-PROMPT_HEAD = render(load("common_claim_head", "CLAIM_TYPES"), CLAIM_TYPES=TYPE_RULES)
+PROMPT_HEAD = load("common_claim_head")
 
 _STRIP = re.compile(r"[\s.,!?~·'\"“”‘’()\[\]-]")
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
@@ -146,31 +144,12 @@ def similarity(a: str, b: str) -> float:
     return 1.0 - levenshtein(a, b) / max(len(a), len(b))
 
 
-def clean_types(value) -> list[str]:
-    """문자열·배열 → 6종 안의 중복 없는 배열(순서 유지). 무효면 []."""
-    if isinstance(value, str):
-        value = [value]
-    if not isinstance(value, list):
-        return []
-    return list(dict.fromkeys(t for t in value if isinstance(t, str) and t in CLAIM_TYPES))
-
-
-def check_items(items: list[dict], where: str) -> list[dict]:
-    """claim_type을 배열로 맞춘다. 6종 밖 원소는 로그 후 빼고 남는 것이 없으면 제외, ingredients가 null이면 []."""
-    out = []
+def check_items(items: list[dict]) -> list[dict]:
+    """ingredients가 null이면 []."""
     for it in items:
-        raw = it.get("claim_type")
-        types = clean_types(raw)
-        if not types:
-            print(f"  [drop] {where}: claim_type={raw!r} {it.get('text')}")
-            continue
-        if isinstance(raw, list) and (bad := [t for t in raw if t not in types]):
-            print(f"  [warn] {where}: claim_type {bad!r} 제외 {it.get('text')}")
-        it["claim_type"] = types
         if it.get("ingredients") is None:
             it["ingredients"] = []
-        out.append(it)
-    return out
+    return items
 
 
 class LLMClient:
@@ -187,12 +166,21 @@ class LLMClient:
 
     def chat(self, system: str, user: str, schema: dict | None = None) -> str:
         """schema가 있으면 response_format json_schema. llama.cpp gpt-oss 파서는 final 채널만 문법으로 제약한다."""
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        return self.complete(messages, schema=schema)["content"] or ""
+
+    def complete(self, messages: list[dict], tools: list[dict] | None = None, schema: dict | None = None) -> dict:
+        """choices[0].message. tools가 있으면 tool_choice "required"로 매 턴 도구 호출을 받는다."""
         body = {
             "model": self.model,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "messages": messages,
             "temperature": self.temperature,
             "reasoning_effort": self.reasoning_effort,
         }
+        if tools is not None:
+            body["tools"] = tools
+            body["tool_choice"] = "required"
+            body["parallel_tool_calls"] = True
         if schema is not None:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "output", "schema": schema}}
         if self.max_tokens is not None:
@@ -206,7 +194,7 @@ class LLMClient:
         if t:
             print(f"    {t.get('prompt_n', 0)} prompt tok @ {t.get('prompt_per_second', 0):.0f}/s, "
                   f"{t.get('predicted_n', 0)} gen tok @ {t.get('predicted_per_second', 0):.1f}/s", flush=True)
-        return out["choices"][0]["message"]["content"] or ""
+        return out["choices"][0]["message"]
 
 
 def parse_json_array(text: str) -> list:

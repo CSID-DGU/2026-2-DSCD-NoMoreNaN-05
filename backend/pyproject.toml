@@ -11,14 +11,8 @@ extend-exclude = [
     "claim_process/claim_extraction/main.py",
     "claim_process/claim_verification/product_mapping/scripts",
     "claim_process/claim_verification/product_mapping/src",
-    "claim_process/claim_verification/verdict_b/nli.py",
-    "claim_process/claim_verification/verdict_b/verify.py",
-    "claim_process/claim_verification/verdict_b/evidence_prep.py",
-    "claim_process/claim_verification/verdict_b/hypothesis.py",
-    "claim_process/claim_verification/verdict_b/summarize.py",
-    "claim_process/claim_verification/verdict_b/run_effect.py",
-    "claim_process/claim_verification/verdict_b/overclaim.py",
-    "claim_process/claim_verification/verdict_a/claim_verification",
+    "claim_process/claim_verification/agent/nli.py",
+    "claim_process/claim_verification/agent/reference",
 ]
 
 [tool.ruff.lint]
