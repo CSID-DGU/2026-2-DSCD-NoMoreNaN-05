@@ -15,7 +15,6 @@ class FinalClaim:
     claim_id: str                  # "c01", ... 시간순
     product_ref: str | None
     text: str                      # 그룹 최상위 멤버(audio > text > scene)의 원문
-    claim_type: list[str]
     ingredients: list[str]
     effect: str | None
     quantity: str | None

@@ -16,12 +16,11 @@ def format_user(payload: dict) -> str:
     return render(RECORD_USER, record=json.dumps(payload, ensure_ascii=False, indent=1))
 
 
-def explain_schema(n: int, has_b: bool) -> dict:
+def explain_schema(n: int) -> dict:
     return {"type": "object",
             "properties": {"claim": {"type": "string"},
-                           "checks": {"type": "array", "minItems": n, "maxItems": n, "items": {"type": "string"}},
-                           "B": {"type": "string"} if has_b else {"type": "null"}},
-            "required": ["claim", "checks", "B"]}
+                           "checks": {"type": "array", "minItems": n, "maxItems": n, "items": {"type": "string"}}},
+            "required": ["claim", "checks"]}
 
 
 def format_popup(case: str, payload: dict) -> str:

@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from claim_process.claim_extraction import extraction
 from claim_process.claim_extraction import main as pipeline
 from claim_process.claim_extraction.common import follow
-from claim_process.claim_verification import adapters, chunked, product_mapping
+from claim_process.claim_verification import agent, chunked, product_mapping
 
 from . import cache, jobs, llm, video
 
@@ -92,12 +92,8 @@ def mapping(job: dict, videos: list[dict]) -> list[dict]:
 
 
 def verdicts(job: dict, videos: list[dict]) -> None:
-    from claim_process.claim_verification import verdict_a, verdict_b
-
     run_dir = jobs.RUNS_DIR / job["job_id"]
-    b = verdict_b.run(videos, run_dir)
-    verdict_a.run(videos, adapters.b_records(b), run_dir, input_path=run_dir / "02_claims_with_db.json",
-                  b_path=run_dir / "03_verdict_b.json")
+    agent.run(videos, run_dir, input_path=run_dir / "02_claims_with_db.json")
 
 
 def explain(job: dict) -> None:

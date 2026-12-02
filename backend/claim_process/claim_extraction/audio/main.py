@@ -76,7 +76,7 @@ def save(video: Path, context: str, text: str, words: list, tl: CharTimeline, se
     claims = extractor.extract(segments, tl)
     print(f"  claims: {len(claims)}")
     for c in claims:
-        print(f"    - {c['claim_id']} [{c['claim_type']}] {c['text']}  ({c['t_start']:.1f}~{c['t_end']:.1f}s)")
+        print(f"    - {c['claim_id']} {c['text']}  ({c['t_start']:.1f}~{c['t_end']:.1f}s)")
 
     out = OUTPUT_DIR / f"{video.stem}.audio_claims.json"
     out.write_text(

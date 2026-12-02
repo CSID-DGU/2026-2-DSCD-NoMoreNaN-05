@@ -1,18 +1,16 @@
 """조각 모드 검증. run: 추출이 끝낸 조각(chunk_out/list)을 따라가며 제품 등록·매핑·검증.
 finalize: 경계 중복 통합 → claim_id 재번호 → 01·02·03·04 결합 파일."""
 import time
-from collections import Counter
 from pathlib import Path
 
 from claim_process.claim_extraction.alignment import main as align
 from claim_process.claim_extraction.alignment.aligner import BRANCH_PRIORITY, Aligner
 from claim_process.claim_extraction.common import POLL_SEC, LLMClient, canon_equal, keep, merge_safe, read_rows
 from claim_process.claim_extraction.extraction import extraction_to_mapping
-from claim_process.claim_verification import adapters, product_mapping
-from claim_process.claim_verification.verdict_a.claim_verification.claim_types.judge import _needs_product
-from claim_process.claim_verification.verdict_a.claim_verification.final.merge import LABELS, video_info
-from claim_process.claim_verification.verdict_a.claim_verification.final.run import summarize
-from config import DB_VERSION, NLI_MODEL
+from claim_process.claim_verification import agent, product_mapping
+from claim_process.claim_verification.agent.merge import summarize, video_info
+from claim_process.claim_verification.labels import LABELS
+from config import DB_VERSION
 from files import load_json, save_json
 
 NAME_KEY = ("product_name", "brand_name", "manufacturing_report_number")    # remap.py 제품 키
@@ -21,10 +19,10 @@ EDGE_SEC = 0.5      # 경계 허용폭 = OCR 표본 간격(visual/main.py OCR_IN
 
 
 class Verifier:
-    def __init__(self, run_dir: Path, video: dict, scorer):
+    def __init__(self, run_dir: Path, video: dict, ctx: agent.Context | None):
         self.run_dir = run_dir
         self.video = video                  # {"video_id", "url", "title"}
-        self.scorer = scorer
+        self.ctx = ctx
         self.products: list[dict] = []      # 등록부. 처음 나온 순서로 p01, p02…
         self.mapped: dict[str, dict] = {}   # product_ref → 매핑 결과 제품
         self.claims: list[dict] = []        # claim_id = "<k>_<조각 claim_id>"
@@ -33,8 +31,7 @@ class Verifier:
         self.branch: dict[str, str] = {}    # claim_id → 대표 멤버 브랜치
         self.starts: dict[str, float] = {}  # k → 조각 시작 시각
         self.rows: list[dict] = []
-        self.b: list[dict] = []
-        self.nli: list[dict] = []
+        self.traces: list[dict] = []
 
     def add(self, k: str, start: float) -> None:
         folder = self.run_dir / "chunk_out" / k
@@ -98,8 +95,7 @@ class Verifier:
             self.mapped[r["products"][0]["product_ref"]] = r["products"][0]
 
     def ready(self, claim: dict) -> bool:
-        if not _needs_product(claim):
-            return True
+        """제품이 확정된 주장만. 제품 없이 판정할 주장인지는 Orchestrator가 정하므로 미리 가리지 않는다."""
         p = self.mapped.get(claim["product_ref"])
         return p is not None and p["match"]["status"] == "confirmed"
 
@@ -108,15 +104,10 @@ class Verifier:
                  "products": [self.mapped[p["product_ref"]] for p in self.products], "claims": claims}]
 
     def verify(self, claims: list[dict], folder: Path) -> None:
-        from claim_process.claim_verification import verdict_a, verdict_b
-
         folder.mkdir(parents=True, exist_ok=True)
-        videos = self.videos(claims)
-        b = verdict_b.run(videos, folder, scorer=self.scorer)
-        final = verdict_a.run(videos, adapters.b_records(b), folder, b_path=folder / "03_verdict_b.json")
+        final = agent.run(self.videos(claims), folder, ctx=self.ctx)
         self.rows += final["results"]
-        self.b += b["results"]
-        self.nli += load_json(folder / "03_nli_results.json")
+        self.traces += load_json(folder / "03_agent.json")
 
     def finish(self) -> None:
         """보류 마지막 처리: 제품이 하나면 product_ref null 주장에 그 제품, 남은 보류를 최종 제품 상태로 검증."""
@@ -131,9 +122,7 @@ class Verifier:
 
 def run(run_dir: Path, video: dict, extraction) -> Verifier | None:
     """extraction: 추출 스레드의 Future. 추출이 실패하면 None."""
-    from claim_process.claim_verification.verdict_b import nli
-
-    verifier = Verifier(run_dir, video, nli.NLIScorer(NLI_MODEL))
+    verifier = Verifier(run_dir, video, agent.context())
     seen = 0
     while True:
         ended = extraction.done()             # 목록보다 먼저 봐야 끝났을 때 목록이 완전하다
@@ -191,11 +180,9 @@ def dedup(v: Verifier, aligner: Aligner) -> dict[str, str]:
 
 def finalize(run_dir: Path, v: Verifier) -> list[dict]:
     """결합 파일을 run_dir에 쓰고 02 형식 영상 목록을 돌려준다."""
-    from claim_process.claim_verification.verdict_b import summarize as b_summary
-
     aligner = Aligner(LLMClient(align.LLM_BASE_URL, align.LLM_MODEL, reasoning_effort=align.REASONING_EFFORT),
                       align.OVERLAP_MIN, align.DEDUP_SIM, align.JUDGE_CHUNK, align.JUDGE_PARALLEL,
-                      align.SCENE_COPY_PREFIX, align.TYPE_CHUNK, None)
+                      align.SCENE_COPY_PREFIX, None)
     dropped = dedup(v, aligner)
     kept = sorted((c for c in v.claims if c["claim_id"] not in dropped), key=lambda c: (c["t_start"], c["t_end"]))
     new_id = {c["claim_id"]: f"c{n:02d}" for n, c in enumerate(kept, 1)}
@@ -204,30 +191,18 @@ def finalize(run_dir: Path, v: Verifier) -> list[dict]:
 
     def renumber(items: list[dict]) -> list[dict]:
         items = sorted((x for x in items if x["claim_id"] not in dropped), key=lambda x: order[x["claim_id"]])
-        return [{**x, "claim_id": new_id[x["claim_id"]],
-                 **({"duplicate_of": new_id[x["duplicate_of"]]} if x.get("duplicate_of") else {})} for x in items]
+        return [{**x, "claim_id": new_id[x["claim_id"]]} for x in items]
 
     claims = renumber(v.claims)
     rows = renumber(v.rows)
-    records = renumber(v.b)
-    groups: dict = {}
-    for e in v.nli:
-        g = groups.setdefault(e["product_ref"], {**e, "nli_claims": [], "not_nli_claims": Counter()})
-        g["nli_claims"] += e["nli_claims"]
-        g["not_nli_claims"].update(e["not_nli_claims"])
-    nli = [{**g, "nli_claims": renumber(g["nli_claims"]), "not_nli_claims": dict(g["not_nli_claims"])}
-           for g in groups.values()]
 
     video = {**v.video, "db_version": DB_VERSION,
              "products": [v.mapped[p["product_ref"]] for p in v.products], "claims": claims}
     save_json(run_dir / "01_claims.json", [{**v.video, "products": v.products, "claims": claims}])
     save_json(run_dir / "02_claims_with_db.json", [video])
-    save_json(run_dir / "03_nli_results.json", nli)
-    save_json(run_dir / "03_verdict_b.json", {
-        "mechanism": "B", "target_claim_type": "EFFECT", "label_order": b_summary.ORDER,
-        "thresholds": {"tau_high": b_summary.TAU_HIGH, "tau_low": b_summary.TAU_LOW}, "results": records})
-    meta = {"input": str(run_dir / "02_claims_with_db.json"), "b_result": str(run_dir / "03_verdict_b.json"),
-            "b_source": None, "db_version": [DB_VERSION], "label_order": ["DISCLAIMER(먼저)", *LABELS[1:]]}
+    save_json(run_dir / "03_agent.json", renumber(v.traces))
+    meta = {"input": str(run_dir / "02_claims_with_db.json"), "db_version": [DB_VERSION],
+            "label_order": ["DISCLAIMER(먼저)", *LABELS[1:]]}
     save_json(run_dir / "04_final_results.json", {"meta": meta, "videos": [video_info(video, rows)], "results": rows})
     save_json(run_dir / "04_final_summary.json", summarize(rows))
     return [video]

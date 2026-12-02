@@ -10,7 +10,7 @@
 ## 실행
 
 ```bash
-python main.py <영상.mp4> [--url URL] [--title TITLE] [--b-source TEXT]     # 영상 1편 전체
+python main.py <영상.mp4> [--url URL] [--title TITLE]                       # 영상 1편 전체
 ./start.sh                                                               # API 서버: PostgreSQL 확인·기동 후 uvicorn :5000(외부 210.94.179.19:9326) + gpt-oss llama-server :8000 (8002는 VLM, --workers 쓰지 않음)
 ```
 
@@ -20,7 +20,7 @@ python main.py <영상.mp4> [--url URL] [--title TITLE] [--b-source TEXT]     # 
 
 API 워커는 영상을 한 번만 받는다: `yt-dlp -o -` 출력을 ffmpeg 하나가 받아 전체 mp4와 `CHUNK_SEC`(기본 10초, `config.py`) 조각(키프레임에서 자름)·조각 목록 `chunks/chunks.csv`를 함께 쓴다. 받는 동안 조각마다 추출(음성·화면·정렬) → 제품 등록·매핑 → 제품이 확정된 주장 검증이 이어지고, 제품이 아직 확정되지 않은 주장은 확정된 뒤(끝까지 안 되면 마지막에) 검증한다. 추출이 끝나면 조각 경계에 걸쳐 두 조각에서 뽑힌 중복 주장만 합치고 나머지는 조각별 결과를 이어 붙여 01~04를 만든다. 파이프로 받지 못하는 host(`app/video.py`의 `NO_PIPE`)와 `ASR_CONTEXT_FROM_OCR`·`FRAME_SELECT["change"]`를 켠 경우는 영상 전체를 한 번에 처리한다. 첫 조각의 영상 코덱이 h264가 아니면 조각 처리를 하지 않고 받은 mp4 전체로 처리한다(`chunks/.whole`).
 
-API 워커는 판정 병합 뒤 `explanation` 단계에서 gpt-oss-120b(llama-server :8000)로 claim 행·`A.checks[]`·`B`마다 설명문 `explanation`을 만들어 `04_final_results.json`에 넣는다. 실패하면 `VERIFY_FAILED`. `python main.py`·`claim_process/scripts/run_all.py`도 같은 단계를 거친다. 실패하면 오류로 끝나고 04는 설명문 없이 남는다.
+API 워커는 Agent 검증(`claim_process/claim_verification/agent/`: 주장마다 Orchestrator가 Skill별 Worker를 부르고 코드가 라벨을 합침) 뒤 `explanation` 단계에서 gpt-oss-120b(llama-server :8000)로 claim 행·`A.checks[]`마다 설명문 `explanation`을 만들어 `04_final_results.json`에 넣는다. 실패하면 `VERIFY_FAILED`. `python main.py`·`claim_process/scripts/run_all.py`도 같은 단계를 거친다. 실패하면 오류로 끝나고 04는 설명문 없이 남는다.
 
 8000번 llama-server는 API가 기동할 때 여유 메모리가 가장 큰 GPU 한 장에 띄워 두고(이미 떠 있으면 그대로 쓰고 내리지 않음) 종료할 때 내린다. 여유 24GB 카드가 없으면 API는 기동하지 않는다. 추출·설명 단계는 이 서버를 같이 쓴다(카드 번호는 `SERVER_GPUS`로 추출 subprocess에 넘어가 그 카드를 피한다). 작업을 시작하기 전에 서버가 죽어 있으면 다시 띄운다(적재 중이면 준비될 때까지 기다린다). 미리 띄운 서버를 쓰게 하려면 `GPUS=<n> bash claim_process/claim_extraction/serve_llm.sh` 뒤 `SERVER_GPUS=<n> ./start.sh`. 8000번 서버는 반드시 이 스크립트로 띄운 것이어야 한다(모델 별칭 `gpt-oss-120b`·슬롯 4·컨텍스트 32768 전제, 재사용 시 확인하지 않음). VLM(:8002)은 작업마다 띄우고 내린다.
 

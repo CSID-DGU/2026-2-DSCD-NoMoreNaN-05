@@ -1,4 +1,4 @@
-"""원료명 정규화와 전체 원료 사전(resources/ingredient_lexicon.json).
+"""원료명 정규화와 전체 원료 사전(ingredient_lexicon.json).
 
 사전은 "이 이름이 실제 원료 이름인가"를 확인하는 데 쓴다. data.csv의 이명에는 잘못 묶인 값이 있어
 ("우유" → 소연골분말) 이명을 믿으면 안 된다. 여러 원료에 걸리면 specific이 아니고,
@@ -12,7 +12,7 @@ from pathlib import Path
 from .nutrients import canonical
 from .units import normalize_text
 
-LEXICON_PATH = Path(__file__).resolve().parents[2] / "resources" / "ingredient_lexicon.json"
+LEXICON_PATH = Path(__file__).resolve().with_name("ingredient_lexicon.json")
 
 _NOTE = re.compile(r"\([^()]*(?:고시형|\d{4}\s*-\s*\d+\s*호|인정)[^()]*\)")
 _MARK = re.compile(r"[™®©]")

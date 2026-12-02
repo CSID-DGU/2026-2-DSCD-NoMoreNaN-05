@@ -66,7 +66,7 @@ python main.py [영상.mp4 ...] --branches audio,scene [--title TITLE]  # → cl
 
 | 파일 | 쓰는 곳 |
 |---|---|
-| `common_claim_head.txt` | claim_type·필드 공통 규칙. audio·text·scene 프롬프트의 `{PROMPT_HEAD}` 자리에 들어감 |
+| `common_claim_head.txt` | 필드 공통 규칙. audio·text·scene 프롬프트의 `{PROMPT_HEAD}` 자리에 들어감 |
 | `audio_claim_system.txt`, `audio_claim_user.txt` | 음성 대본 → Claim (gpt-oss) |
 | `visual_text_system.txt`, `visual_text_user.txt` | OCR 줄 → Claim, text 브랜치 (gpt-oss) |
 | `visual_scene.txt`, `visual_scene_ocr_head.txt`, `visual_scene_cite.txt` | 프레임 + OCR 줄 → Claim (Qwen3.5). 뒤의 두 파일은 OCR 줄이 있을 때만 들어감 |
@@ -75,6 +75,7 @@ python main.py [영상.mp4 ...] --branches audio,scene [--title TITLE]  # → cl
 | `alignment_products_system.txt`, `alignment_products_user.txt` | 제품 정보·Claim별 제품 (gpt-oss) |
 | `alignment_products_title_system.txt`, `alignment_products_title_user.txt` | 영상 제목이 있을 때만 위 두 파일 앞뒤에 붙음(규칙은 system 뒤, 제목 절은 user 맨 앞) |
 | `explanation_system.txt`, `explanation_user.txt` | 판정 설명문 (gpt-oss, `claim_verification/explanation`) |
+| `agent_orchestrator.txt`, `agent_worker.txt` | 검증 Agent의 Orchestrator·Worker 지침 (gpt-oss, `claim_verification/agent`). Worker 지침의 `{SKILL}`에 `agent/skills/<이름>.md` 본문이 들어감 |
 
 - `{이름}`(영문·숫자·밑줄)은 코드가 채우는 자리다. 지우거나 이름을 바꾸면 그 모듈 import가 `ValueError`로 멈춘다. 그 밖의 중괄호(JSON 예시 등)는 글자 그대로 간다.
 - 파일 끝 개행 하나와 BOM은 무시되고 LF·CRLF 어느 쪽으로 저장해도 같다. `alignment_products_title_user.txt`는 끝의 빈 줄까지 프롬프트다.
@@ -83,7 +84,6 @@ python main.py [영상.mp4 ...] --branches audio,scene [--title TITLE]  # → cl
 ## 출력
 
 `<영상>.claims.json`: `video_id`, `products[]`(`product_ref` `product_name` `brand_name` `manufacturer_name` `manufacturing_report_number`),
-`claims[]`(`claim_id` `product_ref` `text` `claim_type` `ingredients` `effect` `quantity` `intake_basis` `t_start` `t_end`).
-`claim_type`은 배열(1개 이상)이고 원소는 EFFECT / QUANTITY / COMPOSITION / CERTIFICATION / PERSON_CREDENTIAL / ETC(어디에도 속하지 않는 것, 예: 제조원·판매원 표기).
+`claims[]`(`claim_id` `product_ref` `text` `ingredients` `effect` `quantity` `intake_basis` `t_start` `t_end`).
 `<영상>.visual_scene_claims.json`: `frames[]`(`source`: change / text), `screen_texts[]`(OCR 글자 구간, `span_id`), `claims[]`(`span_ids`: 인용한 OCR 줄, 시각 Claim은 `[]`).
 병합 근거(RULE / SAME / CONFLICT / UNRELATED / SAME_BLOCKED / LINK_BLOCKED)와 Conflict, 제거한 scene 글자 복사(`dropped_scene`, text 브랜치를 켰을 때만), products 이름의 근거 검증(`products_evidence`)은 `<영상>.alignment.json`. 시각은 초 단위, 밀리초까지.

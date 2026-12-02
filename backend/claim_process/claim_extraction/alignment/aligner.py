@@ -2,11 +2,10 @@ import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
-from ..common import LLMClient, canon_equal, clean_types, keep, merge_safe, norm, parse_json_object, similarity
+from ..common import LLMClient, canon_equal, keep, merge_safe, norm, parse_json_object, similarity
 from .hints import NameHints
-from .prompts import (JUDGE_SYSTEM, PRODUCTS_SCHEMA, PRODUCTS_SYSTEM, PRODUCTS_TITLE_RULES, TYPES_SYSTEM,
-                      format_judge_input, format_products_input, format_types_input, judge_schema, screens, shown_from,
-                      types_schema)
+from .prompts import (JUDGE_SYSTEM, PRODUCTS_SCHEMA, PRODUCTS_SYSTEM, PRODUCTS_TITLE_RULES, format_judge_input,
+                      format_products_input, judge_schema, screens, shown_from)
 from .schemas import FinalClaim, Product
 
 BRANCH_PRIORITY = ("audio", "text", "scene")    # 대표 멤버 길이가 같을 때 앞쪽 브랜치
@@ -68,14 +67,13 @@ class UnionFind:
 
 class Aligner:
     def __init__(self, llm: LLMClient, overlap_min: float, dedup_sim: float, judge_chunk: int, judge_parallel: int,
-                 scene_copy_prefix: re.Pattern, type_chunk: int, hints: NameHints):
+                 scene_copy_prefix: re.Pattern, hints: NameHints):
         self.llm = llm
         self.overlap_min = overlap_min
         self.dedup_sim = dedup_sim
         self.judge_chunk = judge_chunk
         self.judge_parallel = judge_parallel
         self.scene_copy_prefix = scene_copy_prefix
-        self.type_chunk = type_chunk
         self.hints = hints
 
     # ── 0. scene 글자 복사 제거 ──────────────────────────
@@ -151,52 +149,6 @@ class Aligner:
         with ThreadPoolExecutor(max_workers=self.judge_parallel) as pool:
             futures = [pool.submit(self.judge_chunk_call, k, len(chunks), c) for k, c in enumerate(chunks, 1)]
             return [v for f in futures for v in f.result()]
-
-    # ── 7-1. 최종 Claim 유형 (type_chunk건씩 묶어 judge_parallel개 동시 호출) ──
-    def type_chunk_call(self, k: int, n_chunks: int, texts: list[str]) -> list[list[str] | None]:
-        """묶음 하나(번호 0..n-1). 호출·파싱·구조 실패는 그 묶음만 None, 재시도 없음."""
-        n = len(texts)
-        types: list[list[str] | None] = [None] * n
-        try:
-            raw = self.llm.chat(TYPES_SYSTEM, format_types_input(texts), schema=types_schema(n))
-            out = parse_json_object(raw)
-            rows = out.get("types") if isinstance(out, dict) else None
-            if not isinstance(rows, list) or not all(
-                    isinstance(v, dict) and is_int(v.get("claim")) and isinstance(v.get("claim_type"), list)
-                    for v in rows):
-                raise ValueError(f"types 구조 오류: {raw[:200]!r}")
-        except (OSError, ValueError) as e:
-            print(f"  [skip] 유형 묶음 {k}/{n_chunks} ({n}건): {e}")
-            return types
-        seen: Counter = Counter()
-        for v in rows:
-            i = v["claim"]
-            if 0 <= i < n:
-                types[i] = clean_types(v["claim_type"]) or None          # 중복이면 마지막 값
-                seen[i] += 1
-        missing = sum(seen[i] == 0 for i in range(n))
-        dup = sum(seen[i] >= 2 for i in range(n))
-        bad = sum(seen[i] > 0 and types[i] is None for i in range(n))
-        if missing or dup or bad:
-            print(f"  [warn] 유형 묶음 {k}/{n_chunks}: 누락 {missing}, 중복 {dup}, 값 오류 {bad}")
-        return types
-
-    def retype(self, final: list[FinalClaim]) -> dict[str, str]:
-        """최종 Claim의 claim_type을 LLM 값으로 덮어쓴다. 실패한 자리는 대표 멤버 값 그대로. {claim_id: llm | member}"""
-        if not final:
-            return {}
-        chunks = [final[i:i + self.type_chunk] for i in range(0, len(final), self.type_chunk)]
-        print(f"  유형 {len(final)}건 → {len(chunks)}묶음(≤{self.type_chunk}건), 병렬 {self.judge_parallel}", flush=True)
-        with ThreadPoolExecutor(max_workers=self.judge_parallel) as pool:
-            futures = [pool.submit(self.type_chunk_call, k, len(chunks), [c.text for c in ch])
-                       for k, ch in enumerate(chunks, 1)]
-            types = [t for f in futures for t in f.result()]
-        source = {}
-        for c, t in zip(final, types):
-            if t:
-                c.claim_type = t
-            source[c.claim_id] = "llm" if t else "member"
-        return source
 
     # ── 8. products (LLM 1회) ──────────────────────────
     def products(self, data: dict, claims: list[FinalClaim],
@@ -335,7 +287,7 @@ class Aligner:
             else:
                 uf.union(a, b)
 
-        # 7. 그룹 → 최종 Claim. 대표 멤버가 text·claim_type, 나머지 필드는 대표 → 브랜치 우선순위 순으로 첫 값
+        # 7. 그룹 → 최종 Claim. 대표 멤버가 text, 나머지 필드는 대표 → 브랜치 우선순위 순으로 첫 값
         groups: dict[str, list[str]] = {}
         for cid in by_id:                                   # 브랜치 우선순위 순
             groups.setdefault(uf.find(cid), []).append(cid)
@@ -348,7 +300,7 @@ class Aligner:
                 ingredients += [x for x in m["ingredients"] if x not in ingredients]
             first = lambda f: next((m[f] for m in ms if m.get(f) is not None), None)   # noqa: E731
             rows.append((ms, FinalClaim(
-                claim_id="", product_ref=None, text=ms[0]["text"], claim_type=ms[0]["claim_type"],
+                claim_id="", product_ref=None, text=ms[0]["text"],
                 ingredients=ingredients, effect=first("effect"), quantity=first("quantity"),
                 intake_basis=first("intake_basis"),
                 t_start=min(m["t_start"] for m in ms), t_end=max(m["t_end"] for m in ms),
@@ -363,7 +315,6 @@ class Aligner:
             for m in ms:
                 final_of[m["claim_id"]] = c.claim_id
         final = [c for _, c in rows]
-        type_source = self.retype(final)
 
         records, conflicts = [], []
         for (kind, a, b, r), v in zip(judge_pairs, verdicts):
@@ -400,5 +351,5 @@ class Aligner:
         print(f"  시간 후보 {len(time_pairs)}, 전역 후보 {len(global_pairs)}, LLM 판정 {len(judge_pairs)}, "
               + ", ".join(f"{k} {v}" for k, v in n.items()) + f", 최종 {len(final)}")
         record = {"branches": list(claims), "pairs": records, "conflicts": conflicts, "claims": members,
-                  "type_source": type_source, "dropped_scene": dropped_scene, "products_evidence": evidence}
+                  "dropped_scene": dropped_scene, "products_evidence": evidence}
         return products, final, record

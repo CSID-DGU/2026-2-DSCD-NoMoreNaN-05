@@ -116,7 +116,7 @@ def text_claims(video: Path, extractor: TextClaimExtractor) -> None:
     claims = extractor.extract(spans)
     print(f"  claims: {len(claims)}")
     for c in claims:
-        print(f"    - {c['claim_id']} [{c['claim_type']}] {c['text']}  ({c['t_start']:.1f}~{c['t_end']:.1f}s)")
+        print(f"    - {c['claim_id']} {c['text']}  ({c['t_start']:.1f}~{c['t_end']:.1f}s)")
     save(f"{video.stem}.visual_text_claims.json",
          {"video_id": video.stem, "video": video.name, "screen_texts": spans, "claims": claims})
 
@@ -130,7 +130,7 @@ def scene_claims(video: Path, extractor: SceneClaimExtractor) -> None:
     claims = extractor.extract(kf["frames"], kf["duration"], spans)
     print(f"  claims: {len(claims)}")
     for c in claims:
-        print(f"    - {c['claim_id']} [{c['claim_type']}] {c['text']}  ({c['t_start']:.1f}~{c['t_end']:.1f}s)")
+        print(f"    - {c['claim_id']} {c['text']}  ({c['t_start']:.1f}~{c['t_end']:.1f}s)")
     save(f"{video.stem}.visual_scene_claims.json",
          {"video_id": video.stem, "video": video.name, "frames": kf["frames"], "screen_texts": spans,
           "claims": claims})

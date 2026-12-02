@@ -1,13 +1,11 @@
 from claim_process.prompt import load, render
 
-from ..common import CLAIM_TYPES, TYPE_RULES, canon_equal, keep
+from ..common import canon_equal, keep
 
 REPEAT_MIN = 2             # 반복 노출 줄: 같은 정규형 줄이 이 구간 수 이상
 
 JUDGE_SYSTEM = load("alignment_judge_system")
 JUDGE_USER = load("alignment_judge_user", "pairs")
-TYPES_SYSTEM = render(load("alignment_types_system", "CLAIM_TYPES"), CLAIM_TYPES=TYPE_RULES)
-TYPES_USER = load("alignment_types_user", "claims")
 PRODUCTS_SYSTEM = load("alignment_products_system")
 PRODUCTS_TITLE_RULES = load("alignment_products_title_system")
 PRODUCTS_USER = load("alignment_products_user", "audio", "screens", "repeats", "db_hints", "scene", "claims")
@@ -48,26 +46,6 @@ def judge_schema(n: int) -> dict:
         }},
         "required": ["verdicts"],
     }
-
-
-def types_schema(n: int) -> dict:
-    """유형 묶음 n건용. judge_schema와 같은 꼴."""
-    return {
-        "type": "object",
-        "properties": {"types": {
-            "type": "array", "minItems": n, "maxItems": n,
-            "items": {"type": "object",
-                      "properties": {"claim": {"type": "integer", "minimum": 0, "maximum": n - 1},
-                                     "claim_type": {"type": "array", "minItems": 1, "maxItems": len(CLAIM_TYPES),
-                                                    "items": {"type": "string", "enum": list(CLAIM_TYPES)}}},
-                      "required": ["claim", "claim_type"]},
-        }},
-        "required": ["types"],
-    }
-
-
-def format_types_input(texts: list[str]) -> str:
-    return render(TYPES_USER, claims="\n".join(f"[{i}] {t}" for i, t in enumerate(texts)))
 
 
 def _t(c: dict) -> str:

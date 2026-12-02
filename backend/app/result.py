@@ -1,6 +1,4 @@
-from claim_process.claim_verification.verdict_a.claim_verification.final.merge import (
-    LABELS,
-)
+from claim_process.claim_verification.labels import LABELS
 
 
 def to_response(final: dict, job: dict) -> dict:
