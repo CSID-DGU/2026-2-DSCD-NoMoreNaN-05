@@ -29,7 +29,7 @@ submit_checks 인자 예: {"checks": [{"status": "VIOLATION", "code": "AMOUNT_MI
 - reason: 판정 이유 한 문장
 - target: 대조한 대상(원료·성분·항목 이름). 없으면 null
 - claim_value: 광고 원문에서 이 판정에 해당하는 구간을 글자 그대로. 없으면 null
-- evidence: 판정에 실제로 쓴 제품 정보 {"field", "value"}. value는 dictionary가 돌려준 값을 그대로 옮깁니다. 없으면 []
+- evidence: 판정에 실제로 쓴 제품 정보 {"field", "value"}. value는 dictionary가 돌려준 값에서 판정에 쓴 부분만 글자 그대로 옮깁니다(예: 원료 목록 전체가 아니라 그 원료명). 없으면 []
 - needs: 다른 Skill이 확인해야 할 내용 (Skill 이름과 이유). 없으면 []
 
 # Skill

@@ -60,19 +60,27 @@ SUBMIT_CHECKS = {"type": "function", "function": {
 def run(skill: str, claim: dict, claim_part: str, product_id: int, context: dict | None, feedback: str | None,
         ctx) -> dict:
     """{"checks", "needs", "tool_calls"} 또는 {"error", "tool_calls"}. tool_calls는 코드가 기록한 실제 입출력.
-    도구 호출 없는 응답은 다음 요청에 넣지 않고 그 원문을 content로 남겨 오류로 끝낸다."""
+    도구 호출 없는 응답은 다음 요청에 넣지 않고 그 원문을 content로 남겨 오류로 끝낸다.
+    LLM 요청이 실패(타임아웃·HTTP 오류)하거나 도구 인자가 JSON이 아니면(max_tokens에서 잘림) 이 Worker만 오류로 끝낸다."""
     user = {"claim": {f: claim.get(f) for f in CLAIM_FIELDS}, "claim_part": claim_part,
             "context": context, "feedback": feedback}
     messages = [{"role": "system", "content": SYSTEMS[skill]},
                 {"role": "user", "content": json.dumps(user, ensure_ascii=False)}]
     calls = []
     for _ in range(AGENT_WORKER_TURNS):
-        msg = ctx.complete(messages, [*tools.definitions(skill), SUBMIT_CHECKS])
+        try:
+            msg = ctx.complete(messages, [*tools.definitions(skill), SUBMIT_CHECKS])
+        except OSError as e:
+            return {"error": f"LLM 요청 실패: {e!r}", "tool_calls": calls}
         if not msg.get("tool_calls"):
             return {"error": "도구 호출 없이 응답함", "content": msg.get("content"), "tool_calls": calls}
         messages.append(msg)
         for c in msg["tool_calls"]:
-            name, args = c["function"]["name"], json.loads(c["function"]["arguments"])
+            name = c["function"]["name"]
+            try:
+                args = json.loads(c["function"]["arguments"])
+            except ValueError as e:
+                return {"error": f"도구 인자 JSON 오류(응답이 길어 잘렸을 수 있음. claim_part를 나눠 호출): {e!r}", "tool_calls": calls}
             if name == SUBMIT_CHECKS["function"]["name"]:
                 return {**read(skill, args), "tool_calls": calls}
             out = (tools.call(name, args, product_id, ctx) if name in tools.ALLOWED[skill]
