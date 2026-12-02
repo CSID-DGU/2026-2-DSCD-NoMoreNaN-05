@@ -55,8 +55,8 @@ export function ClaimPartRow({ part, showTag }: ClaimPartRowProps) {
   return (
     <div className="flex items-start gap-5 border-t border-line-hair pt-4.5 pb-5">
       <div className="flex w-28 shrink-0 flex-col items-start gap-1.5">
-        <p className="text-small-m text-text-secondary">{part.item}</p>
-        {itemNote && <p className="text-meta text-text-tertiary">{itemNote}</p>}
+        <p className="text-body-m text-text-secondary">{part.item}</p>
+        {itemNote && <p className="text-small text-text-tertiary">{itemNote}</p>}
         {showTag && tone && <Tag tone={tone} size="sm" />}
       </div>
 
@@ -65,27 +65,27 @@ export function ClaimPartRow({ part, showTag }: ClaimPartRowProps) {
           <div className="flex gap-8">
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <p className="text-meta text-text-tertiary">{part.aHead}</p>
-              <p className="text-body text-text-primary">{part.aValue}</p>
+              <p className="text-lead-m font-normal text-text-primary">{part.aValue}</p>
             </div>
             {part.bHead && part.bValue !== undefined && (
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <p className="text-meta text-text-tertiary">{part.bHead}</p>
                 {(Array.isArray(part.bValue) ? part.bValue : [part.bValue]).map((line, i) => (
-                  <p key={i} className="text-body break-words text-text-primary">
+                  <p key={i} className="text-[17px] leading-[27px] font-normal break-words text-text-primary">
                     {line}
                   </p>
                 ))}
               </div>
             )}
           </div>
-          {part.explain && <p className="text-small text-text-secondary">{part.explain}</p>}
+          {part.explain && <p className="pt-3 text-lead-m font-normal text-text-secondary">{part.explain}</p>}
         </div>
       ) : (
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="text-meta text-text-tertiary">{part.head}</p>
-          <p className="text-body text-text-primary">{part.text}</p>
+          <p className="text-small text-text-tertiary">{part.head}</p>
+          <p className="text-lead-m font-normal text-text-primary">{part.text}</p>
           {part.kind === 'reason' && part.target && (
-            <p className="text-meta text-text-tertiary">{part.target}</p>
+            <p className="text-small text-text-tertiary">{part.target}</p>
           )}
         </div>
       )}
