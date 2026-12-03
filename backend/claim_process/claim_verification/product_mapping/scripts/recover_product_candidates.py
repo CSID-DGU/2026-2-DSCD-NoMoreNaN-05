@@ -18,8 +18,6 @@ from urllib.parse import parse_qs,urlparse
 from ..src.claim_evidence_experiment import GENERIC_PRODUCT_NAMES,name_key
 from ..src.product_identity_filtered import company_core
 from .evaluate_relaxed_product_mapping import strip_brand
-from .disambiguate_product_candidates import resolve_multiple
-from .export_product_functionality_handoff import build_record,FIELDS
 
 
 def notation_key(value):
