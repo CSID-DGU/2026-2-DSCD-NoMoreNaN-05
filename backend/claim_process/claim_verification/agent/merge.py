@@ -32,15 +32,14 @@ def build_row(video_id: str, claim: dict, outcome: dict) -> dict:
     if direct is not None:
         checks = [] if direct["status"] == DISCLAIMER else [{**direct, **NO_TARGET}]
         return {**row, "final_label": direct["status"], "decided_by": [], "skipped_reason": None,
-                "A": a_part(direct["status"], checks), "B": None}
+                "A": a_part(direct["status"], checks)}
     if outcome["skipped_reason"]:
         return {**row, "final_label": UNCLEAR, "decided_by": [], "skipped_reason": outcome["skipped_reason"],
-                "A": None, "B": None}
+                "A": None}
     checks = outcome["checks"] or [NOT_VERIFIED]
     label = final_label([c["status"] for c in checks])
     by = list(dict.fromkeys(c["skill"] for c in checks if c["status"] == label and c["skill"]))
-    return {**row, "final_label": label, "decided_by": by, "skipped_reason": None, "A": a_part(label, checks),
-            "B": None}
+    return {**row, "final_label": label, "decided_by": by, "skipped_reason": None, "A": a_part(label, checks)}
 
 
 def video_summary(rows: list[dict]) -> dict:
