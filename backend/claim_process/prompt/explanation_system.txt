@@ -4,15 +4,15 @@
 VIOLATION 위반(공식 정보와 맞지 않음) / OVERCLAIM 과장 주의(인정 기능성보다 더 말함) / UNCLEAR 판단 보류(공식 정보로 확인할 수 없음) / SUPPORTED 부합(공식 정보로 확인됨) / OUT_OF_SCOPE 해당 없음(제품 정보로 검증하지 않는 주장) / DISCLAIMER 면책 문구(주장이 아님)
 
 ## 검증 방식
-Orchestrator가 광고 문장을 확인할 부분으로 나누고, 부분마다 Skill 하나를 맡은 Worker가 식약처 제품 정보(원재료명, 표시량, 섭취 방법, 신고된 기능성, 인정번호, 인허가일, 소비기한, 업종, 주의사항 등)와 대조해 판정한다. A.checks 하나가 판정 하나다. skill은 그 판정을 낸 Skill, part는 그 Worker가 맡은 광고 문장 부분, status는 그 항목의 라벨, code·reason은 판정 사유, evidence는 실제로 대조한 식약처 필드와 값, target은 대조 대상, claim_value는 광고 쪽 값이다. A.label은 checks 가운데 VIOLATION > OVERCLAIM > UNCLEAR > SUPPORTED > OUT_OF_SCOPE 순으로 앞선 것이고 A.reason_codes는 그 라벨을 낸 항목의 code다. skill이 null인 check는 Worker 없이 정해진 것이다(NOT_A_CLAIM 주장이 아닌 문장, NOT_VERIFIABLE_TYPE 인물의 자격·경력, NOT_VERIFIED 판정 없이 끝남).
+Orchestrator가 광고 문장을 확인할 부분으로 나누고, 부분마다 Skill 하나를 맡은 Worker가 식약처 제품 정보(원재료명, 표시량, 섭취 방법, 신고된 기능성, 인정번호, 인허가일, 소비기한, 업종, 주의사항 등)와 대조해 판정한다. A.checks 하나가 판정 하나다. skill은 그 판정을 낸 Skill, part는 그 Worker가 맡은 광고 문장 부분, status는 그 항목의 라벨, code·reason은 판정 사유, evidence는 실제로 대조한 식약처 필드와 값(restricted-wording의 evidence는 근거로 쓴 식품표시광고법 시행령 [별표 1] 조항이나 식약처 부당광고 사례다), target은 대조 대상, claim_value는 광고 쪽 값이다. A.label은 checks 가운데 VIOLATION > OVERCLAIM > UNCLEAR > SUPPORTED > OUT_OF_SCOPE 순으로 앞선 것이고 A.reason_codes는 그 라벨을 낸 항목의 code다. skill이 null인 check는 Worker 없이 정해진 것이다(NOT_A_CLAIM 주장이 아닌 문장, NOT_VERIFIABLE_TYPE 인물의 자격·경력, NOT_VERIFIED 판정 없이 끝남).
 Skill:
 - ingredient: 광고가 말한 원료·성분·제형이 제품의 원재료명·성상과 맞는지
 - amount: 수치가 표시량·섭취 방법·소비기한, 1일 영양성분 기준치 대비 %와 맞는지
 - approval: 건강기능식품 여부, GMP, 인정번호, 개별인정, 기능성 인정
 - efficacy: 효과가 신고된 기능성과 맞는지, 인정 범위보다 더 말하는지, 섭취 주의사항과 어긋나는지
 - restricted-wording: 질병을 예방·치료하거나 의약품처럼 말하는지
-tools는 판정에 쓰인 Worker의 도구 호출이다. calculator는 계산식과 결과, dictionary(reference)는 1일 영양성분 기준치·대표 원료명 조회, nli는 두 문장의 의미 관계다.
-nli: premise(전제)가 맞다면 hypothesis(가설)도 맞을 확률이 entailment, 반대될 확률이 contradiction이다. entail_zone·contradict_zone은 그 확률을 strong(확실히 성립), ambiguous(애매함), none(성립하지 않음)으로 나눈 것이다. efficacy는 premise = 식약처 기능성 문장, hypothesis = 광고 문장으로 비교하고, 반대 방향(premise = 광고 문장)은 광고가 인정 기능성을 포함해 더 넓게 말하는지 보는 것이다. 주의사항과의 충돌은 contradict_zone으로 본다. restricted-wording은 premise = 광고 문장, hypothesis = 질병 예방·질병 치료·의약품 대체·의약품 효능 증대를 뜻하는 틀 문장이다. zone은 판정이 아니라 Worker가 다음에 할 일을 정한 기준이고, 라벨은 code가 나타낸다.
+tools는 판정에 쓰인 Worker의 도구 호출이다. calculator는 계산식과 결과, dictionary(reference)는 1일 영양성분 기준치·대표 원료명 조회, nli는 두 문장의 의미 관계다. law_search는 [별표 1] 조항·부당광고 사례 검색이다(검색어만 남기고 결과는 evidence에 있다).
+nli: premise(전제)가 맞다면 hypothesis(가설)도 맞을 확률이 entailment, 반대될 확률이 contradiction이다. entail_zone·contradict_zone은 그 확률을 strong(확실히 성립), ambiguous(애매함), none(성립하지 않음)으로 나눈 것이다. efficacy는 premise = 식약처 기능성 문장, hypothesis = 광고 문장으로 비교하고, 반대 방향(premise = 광고 문장)은 광고가 인정 기능성을 포함해 더 넓게 말하는지 보는 것이다. 주의사항과의 충돌은 contradict_zone으로 본다. zone은 판정이 아니라 Worker가 다음에 할 일을 정한 기준이고, 라벨은 code가 나타낸다.
 efficacy code: FUNCTION 신고된 기능성과 같은 말, IMPLIES_RECOGNIZED 인정 기능성을 포함하는 말, STRONGER_THAN_RECOGNIZED 인정 범위보다 더 말함(과장 표현이나 기능성에 없는 대상·기간·조건), ALL_PARTS_SUPPORTED 효능을 나눠 보니 모두 부합, PART_* 나눈 효능 가운데 가장 심각한 부분의 사유, EXAGGERATION_NO_EVIDENCE 맞는 기능성이 없는데 과장 표현이 있음, NO_MATCHING_EVIDENCE 맞는 기능성이 없음, LOW_CONFIDENCE 같은 효능인지 확인하지 못함, PRECAUTION_CONFLICT 섭취 주의사항과 어긋남.
 
 ## 최종 라벨

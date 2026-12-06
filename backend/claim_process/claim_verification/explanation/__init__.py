@@ -46,13 +46,14 @@ def llm_server():
 
 
 def tools_used(trace: dict) -> list[dict]:
-    """최종 판정에 쓰인 Worker의 Tool 입출력. 제품 정보 조회 결과는 checks의 evidence에 있으므로 뺀다."""
+    """최종 판정에 쓰인 Worker의 Tool 입출력. 제품 정보 조회·법령 검색 결과는 checks의 evidence에 있으므로 뺀다."""
     latest = {}
     for c in trace["calls"]:
         if "result" in c:
             latest[(c["call"]["skill"], c["call"]["claim_part"])] = c["result"]
     return [{"skill": skill, "part": part, "tool": t["tool"], "input": t["input"],
-             **({} if t["tool"] == "dictionary" and t["input"].get("source") != "reference" else {"output": t["output"]})}
+             **({} if t["tool"] == "law_search" or t["tool"] == "dictionary" and t["input"].get("source") != "reference"
+                else {"output": t["output"]})}
             for (skill, part), r in latest.items() if "checks" in r for t in r["tool_calls"]]
 
 
