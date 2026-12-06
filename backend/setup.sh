@@ -78,6 +78,7 @@ fi
 for m in Qwen/Qwen3-ASR-1.7B Qwen/Qwen3-ForcedAligner-0.6B PaddlePaddle/PaddleOCR-VL-1.6 Huffon/klue-roberta-base-nli; do
     hf download "$m"
 done
+hf download BAAI/bge-m3 --exclude "onnx/*"
 conda deactivate
 
 # ── PostgreSQL ────────────────────────────────────────
