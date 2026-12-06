@@ -21,6 +21,8 @@ from config import (
     AGENT_MAX_TOKENS,
     AGENT_REASONING_EFFORT,
     AGENT_TIMEOUT,
+    LAW_SCOPE,
+    LAW_TOP_K,
     NLI_MODEL,
     REF_DSN,
 )
@@ -34,15 +36,17 @@ LLM_MODEL = "gpt-oss-120b"
 
 
 class Context:
-    """한 작업 동안 함께 쓰는 LLM·NLI·참조 DB. LLM 동시 요청은 서버 슬롯 수까지, NLI는 한 번에 하나."""
+    """한 작업 동안 함께 쓰는 LLM·NLI·참조 DB·법령 검색. LLM 동시 요청은 서버 슬롯 수까지, NLI·검색은 한 번에 하나."""
 
-    def __init__(self, llm: LLMClient, scorer, lexicon: Lexicon, dsn: str):
+    def __init__(self, llm: LLMClient, scorer, lexicon: Lexicon, dsn: str, law=None):
         self.llm = llm
         self.scorer = scorer
         self.lexicon = lexicon
         self.dsn = dsn
         self.slots = threading.Semaphore(AGENT_LLM_SLOTS)
         self.nli_lock = threading.Lock()
+        self.law = law
+        self.law_lock = threading.Lock()
         self.products: dict[int, dict] = {}
         self.products_lock = threading.Lock()
 
@@ -53,6 +57,10 @@ class Context:
     def score(self, premise: str, hypothesis: str) -> dict:
         with self.nli_lock:
             return self.scorer.score([(premise, hypothesis)])[0]
+
+    def search(self, query: str) -> list[dict]:
+        with self.law_lock:
+            return self.law.search(query, LAW_TOP_K, LAW_SCOPE)
 
     def product(self, product_id: int) -> dict:
         """참조 DB products 행. 제품마다 한 번만 조회한다."""
@@ -65,11 +73,12 @@ class Context:
 
 
 def context() -> Context:
+    from .law import Law
     from .nli import NLIScorer
 
     llm = LLMClient(llm_main.LLM_BASE_URL, LLM_MODEL, reasoning_effort=AGENT_REASONING_EFFORT,
                     max_tokens=AGENT_MAX_TOKENS, timeout=AGENT_TIMEOUT)
-    return Context(llm, NLIScorer(NLI_MODEL), Lexicon.load(), REF_DSN)
+    return Context(llm, NLIScorer(NLI_MODEL), Lexicon.load(), REF_DSN, Law.load())
 
 
 def run(videos: list[dict], run_dir: Path, input_path=None, ctx: Context | None = None) -> dict:
