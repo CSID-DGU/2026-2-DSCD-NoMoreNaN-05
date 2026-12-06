@@ -11,7 +11,7 @@ Skill:
 - approval: 건강기능식품 여부, GMP, 인정번호, 개별인정, 기능성 인정
 - efficacy: 효과가 신고된 기능성과 맞는지, 인정 범위보다 더 말하는지, 섭취 주의사항과 어긋나는지
 - restricted-wording: 질병을 예방·치료하거나 의약품처럼 말하는지
-tools는 판정에 쓰인 Worker의 도구 호출이다. calculator는 계산식과 결과, dictionary(reference)는 1일 영양성분 기준치·대표 원료명 조회, nli는 두 문장의 의미 관계다. law_search는 [별표 1] 조항·부당광고 사례 검색이다(검색어만 남기고 결과는 evidence에 있다).
+tools는 판정에 쓰인 Worker의 도구 호출이다. calculator는 계산식과 결과, dictionary(reference)는 1일 영양성분 기준치·대표 원료명 조회, nli는 두 문장의 의미 관계다. law_search는 [별표 1] 조항·부당광고 사례 검색이다(검색어만 남기고 결과는 evidence에 있다). ingredient_alias는 광고의 원료 이름(영문명·학명·별칭)을 제품 원료 사전에 등록된 이름이나 영양성분·통용 이름으로 바꾼 결과다.
 nli: premise(전제)가 맞다면 hypothesis(가설)도 맞을 확률이 entailment, 반대될 확률이 contradiction이다. entail_zone·contradict_zone은 그 확률을 strong(확실히 성립), ambiguous(애매함), none(성립하지 않음)으로 나눈 것이다. efficacy는 premise = 식약처 기능성 문장, hypothesis = 광고 문장으로 비교하고, 반대 방향(premise = 광고 문장)은 광고가 인정 기능성을 포함해 더 넓게 말하는지 보는 것이다. 주의사항과의 충돌은 contradict_zone으로 본다. zone은 판정이 아니라 Worker가 다음에 할 일을 정한 기준이고, 라벨은 code가 나타낸다.
 efficacy code: FUNCTION 신고된 기능성과 같은 말, IMPLIES_RECOGNIZED 인정 기능성을 포함하는 말, STRONGER_THAN_RECOGNIZED 인정 범위보다 더 말함(과장 표현이나 기능성에 없는 대상·기간·조건), ALL_PARTS_SUPPORTED 효능을 나눠 보니 모두 부합, PART_* 나눈 효능 가운데 가장 심각한 부분의 사유, EXAGGERATION_NO_EVIDENCE 맞는 기능성이 없는데 과장 표현이 있음, NO_MATCHING_EVIDENCE 맞는 기능성이 없음, LOW_CONFIDENCE 같은 효능인지 확인하지 못함, PRECAUTION_CONFLICT 섭취 주의사항과 어긋남.
 

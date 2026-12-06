@@ -1,4 +1,4 @@
-"""Worker가 부르는 Tool 4개(calculator, nli, dictionary, law_search)와 그 정의. Skill마다 쓸 수 있는 Tool이 다르다."""
+"""Worker가 부르는 Tool 5개(calculator, nli, dictionary, law_search, ingredient_alias)와 그 정의. Skill마다 쓸 수 있는 Tool이 다르다."""
 import ast
 import json
 import operator
@@ -12,10 +12,12 @@ from claim_process.claim_verification.product_mapping.src.claim_type_db_format i
 )
 from config import AGENT_DICT_TOP_K, AGENT_DICT_VALUE_CHARS, NLI_NONE, NLI_STRONG
 
-from .reference.nutrients import DAILY_VALUES, canonical
+from .reference.lexicon import COMMON_NAMES, ingredient_key, split_ingredients
+from .reference.nutrients import DAILY_VALUES, canonical, part_names
+from .reference.units import normalize_text
 
 ALLOWED = {
-    "ingredient": ("dictionary",),
+    "ingredient": ("dictionary", "ingredient_alias"),
     "amount": ("dictionary", "calculator"),
     "approval": ("dictionary",),
     "efficacy": ("dictionary", "nli"),
@@ -80,6 +82,13 @@ DEFINITIONS = {
         "식약처 온라인 부당광고 적발 사례에서 검색어와 뜻이 가까운 것을 출처별로 몇 개씩 돌려줍니다. "
         "score는 검색 유사도이며 판정이 아닙니다.",
         {"query": {"type": "string", "description": "광고 문장 또는 그 안의 질병·의약품 표현"}}),
+    "ingredient_alias": _function(
+        "ingredient_alias",
+        "광고에 쓴 원료 이름(영문명, 학명, 별칭, 통용 이름)을 식약처 이름으로 바꿉니다. 정확히 같은 이름만 찾습니다. "
+        "source가 RAWMTRL_DICT_INFO면 이 제품의 원료 사전에 등록된 원료 이름입니다. "
+        "source가 영양성분 기준치 표나 통용 이름이면 비교용 이름이므로, 제품 원료명에 그 이름이 있는지 대조해야 합니다. "
+        "이름이 여러 개면 쉼표로 이어 한 번에 넣습니다. found가 false면 바꿀 이름이 없다는 뜻이며 제품에 없다는 뜻이 아닙니다.",
+        {"names": {"type": "string", "description": "광고에 나온 원료 이름. 여러 개면 쉼표로 구분"}}),
 }
 
 
@@ -97,6 +106,8 @@ def call(name: str, args: dict, product_id: int | None, ctx) -> dict:
         return nli(ctx, args["premise"], args["hypothesis"])
     if name == "law_search":
         return law_search(ctx, args["query"])
+    if name == "ingredient_alias":
+        return ingredient_alias(args["names"], ctx.product(product_id), ctx.lexicon)
     if args["source"] == "reference":
         return reference(args["query"], ctx.lexicon)
     return product(ctx.product(product_id), args["query"])
@@ -199,3 +210,33 @@ def reference(query: str, lexicon) -> dict:
     if hits:
         return {"found": True, "representative": hits, "is_representative": lexicon.is_representative(query)}
     return {"found": False}
+
+
+# ── ingredient_alias ───────────────────────────────────
+_LATIN = re.compile(r"^[A-Za-z0-9 .-]+$")
+_COMMON = {ingredient_key(k): v for k, v in COMMON_NAMES.items()}
+
+
+def ingredient_alias(names: str, row: dict, lexicon) -> dict:
+    """광고 원료 이름마다 제품 원료 사전 등록명, 통용 이름, 영양성분 기준치 표 이름을 출처와 함께 돌려준다."""
+    entries = json.loads(row.get("RAWMTRL_DICT_INFO") or "[]")
+    out = []
+    for name in split_ingredients(names):
+        key = ingredient_key(name)
+        matches = []
+        if key:
+            for e in entries:
+                eng, sci = e.get("ENG_NM") or "", e.get("SCNM") or ""
+                for c in [eng, sci, *split_ingredients(eng), *split_ingredients(sci),
+                          *split_ingredients(e.get("RAWMTRL_NCKNM"))]:
+                    if ingredient_key(c) == key and (lexicon.is_specific(c) or _LATIN.match(normalize_text(c).strip())):
+                        matches.append({"name": e["RPRSNT_RAWMTRL_NM"], "source": "RAWMTRL_DICT_INFO"})
+            if key in _COMMON:
+                matches.append({"name": _COMMON[key], "source": "통용 이름"})
+            nutrient = canonical(name)
+            if nutrient:
+                matches += [{"name": n, "source": "영양성분 기준치 표"} for n in
+                            [nutrient, *sorted(p for p in part_names(name) if not p.isascii() and p != nutrient.lower())]]
+        matches = [m for i, m in enumerate(matches) if m not in matches[:i]]
+        out.append({"name": name, "found": bool(matches), "matches": matches})
+    return {"items": out}
