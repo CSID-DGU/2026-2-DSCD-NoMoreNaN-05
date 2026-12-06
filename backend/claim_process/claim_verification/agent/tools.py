@@ -1,4 +1,4 @@
-"""Worker가 부르는 Tool 3개(calculator, nli, dictionary)와 그 정의. Skill마다 쓸 수 있는 Tool이 다르다."""
+"""Worker가 부르는 Tool 4개(calculator, nli, dictionary, law_search)와 그 정의. Skill마다 쓸 수 있는 Tool이 다르다."""
 import ast
 import json
 import operator
@@ -19,7 +19,7 @@ ALLOWED = {
     "amount": ("dictionary", "calculator"),
     "approval": ("dictionary",),
     "efficacy": ("dictionary", "nli"),
-    "restricted-wording": ("nli",),
+    "restricted-wording": ("law_search",),
 }
 
 FIELDS = ("product_name", *dict.fromkeys(f for fields in TYPE_FIELDS.values() for f in fields))
@@ -74,6 +74,12 @@ DEFINITIONS = {
         "대표 원료명을 돌려줍니다. 정확히 같은 이름만 찾습니다. 없으면 found가 false입니다.",
         {"source": {"type": "string", "enum": ["product", "reference"], "description": "product 또는 reference"},
          "query": {"type": "string", "description": "필드명, 검색어, 또는 영양성분·원료 이름"}}),
+    "law_search": _function(
+        "law_search",
+        "식품표시광고법 시행령 [별표 1] 제1호(질병 예방·치료)·제2호(의약품 인식) 조항과, 그 조항이 적용된 "
+        "식약처 온라인 부당광고 적발 사례에서 검색어와 뜻이 가까운 것을 출처별로 몇 개씩 돌려줍니다. "
+        "score는 검색 유사도이며 판정이 아닙니다.",
+        {"query": {"type": "string", "description": "광고 문장 또는 그 안의 질병·의약품 표현"}}),
 }
 
 
@@ -89,6 +95,8 @@ def call(name: str, args: dict, product_id: int | None, ctx) -> dict:
         return calculator(args["expression"])
     if name == "nli":
         return nli(ctx, args["premise"], args["hypothesis"])
+    if name == "law_search":
+        return law_search(ctx, args["query"])
     if args["source"] == "reference":
         return reference(args["query"], ctx.lexicon)
     return product(ctx.product(product_id), args["query"])
@@ -130,6 +138,14 @@ def nli(ctx, premise: str, hypothesis: str) -> dict:
         return {"error": f"NLI 실행 실패: {e}"}
     return {"entailment": s["E"], "neutral": s["N"], "contradiction": s["C"],
             "entail_zone": zone(s["E"]), "contradict_zone": zone(s["C"])}
+
+
+# ── law_search ─────────────────────────────────────────
+def law_search(ctx, query: str) -> dict:
+    try:
+        return {"items": ctx.search(query)}
+    except RuntimeError as e:
+        return {"error": f"검색 실행 실패: {e}"}
 
 
 # ── dictionary ─────────────────────────────────────────

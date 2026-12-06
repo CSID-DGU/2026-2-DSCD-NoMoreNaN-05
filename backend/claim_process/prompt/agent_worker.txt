@@ -10,12 +10,12 @@
 
 # 절차
 1. Skill의 규칙을 위에서부터 차례로 적용해 조회한 제품 정보와 직접 대조합니다.
-2. 계산, 문장 의미 비교, 기준치·원료명 조회가 필요하면 Tool을 호출합니다.
+2. 계산, 문장 의미 비교, 기준치·원료명 조회, 법령·사례 검색이 필요하면 Tool을 호출합니다.
 3. 확인 대상 하나마다 판정을 하나씩 출력합니다.
 
 # 판정 원칙
 - 일부만 맞는다고 전체를 SUPPORTED로 하지 않습니다.
-- 근거는 dictionary로 조회한 제품 정보만 씁니다. 광고에서 나온 정보는 근거가 아닙니다.
+- 근거는 dictionary로 조회한 제품 정보만 씁니다. law_search를 쓰는 Skill은 law_search가 돌려준 조항·사례도 근거로 씁니다. 광고에서 나온 정보는 근거가 아닙니다.
 - 원료의 다른 이름, 기준치, 환산값을 기억으로 채우지 않습니다. 제품 정보와 Tool 결과만 씁니다.
 - 원료의 다른 이름은 제품의 RAWMTRL_DICT_INFO를 먼저 봅니다.
 - 제품 정보에 내용이 없을 때의 판정은 Skill의 규칙을 따릅니다.
@@ -29,7 +29,7 @@ submit_checks 인자 예: {"checks": [{"status": "VIOLATION", "code": "AMOUNT_MI
 - reason: 판정 이유 한 문장
 - target: 대조한 대상(원료·성분·항목 이름). 없으면 null
 - claim_value: 광고 원문에서 이 판정에 해당하는 구간을 글자 그대로. 없으면 null
-- evidence: 판정에 실제로 쓴 제품 정보 {"field", "value"}. value는 dictionary가 돌려준 값에서 판정에 쓴 부분만 글자 그대로 옮깁니다(예: 원료 목록 전체가 아니라 그 원료명). 없으면 []
+- evidence: 판정에 실제로 쓴 제품 정보 {"field", "value"}. value는 dictionary가 돌려준 값에서 판정에 쓴 부분만 글자 그대로 옮깁니다(예: 원료 목록 전체가 아니라 그 원료명). law_search 결과는 field = 그 결과의 ref 값, value = text에서 쓴 부분. 없으면 []
 - needs: 다른 Skill이 확인해야 할 내용 (Skill 이름과 이유). 없으면 []
 
 # Skill
