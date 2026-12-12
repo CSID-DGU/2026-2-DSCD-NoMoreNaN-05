@@ -76,6 +76,7 @@ VLM_N_LAYERS = 48
 VLM_THREADS = 16
 VLM_IMAGE_MAX_TOKENS = 1024  # 이미지 한 장 최대 토큰 (--image-max-tokens)
 VLM_UBATCH = 2048          # 물리 배치 (-ub)
+VLM_CTX = 13312            # visual/main.py SCENE_PARALLEL(2) × (scene 최대 프롬프트 4107 + max_tokens 2048)을 1024 단위로 올림. 슬롯들이 KV를 나눠 씀
 VLM_PORT = 8002
 VLM_BASE_URL = f"http://localhost:{VLM_PORT}/v1"
 
@@ -260,7 +261,7 @@ def start_vlm(exclude: set[int]) -> subprocess.Popen | None:
     return spawn_server("VLM", "serve_vlm.sh",
                         {"GPUS": str(gpu), "PORT": str(VLM_PORT), "N_CPU_MOE": str(vlm_n_cpu_moe(free)),
                          "THREADS": str(VLM_THREADS), "IMAGE_MAX_TOKENS": str(VLM_IMAGE_MAX_TOKENS),
-                         "UBATCH": str(VLM_UBATCH)})
+                         "UBATCH": str(VLM_UBATCH), "CTX": str(VLM_CTX)})
 
 
 def branches() -> tuple[list[str], list[str], bool]:
