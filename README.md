@@ -6,9 +6,9 @@ SNS 건강기능식품 광고 영상에서 광고 주장(Claim)을 추출하고,
 
 ## 데모
 
-[![TRUEAD 데모](assets/demo.gif)](https://www.youtube.com/watch?v=iCDlLQ45WzE)
-
-이미지를 누르면 YouTube에서 소리와 함께 볼 수 있습니다.
+<div align="center">
+  <video src="https://github.com/user-attachments/assets/12f52057-2686-4e41-b90a-3c743503c2fa" controls width="600"></video>
+</div>
 
 ## 동작 방식
 
@@ -27,4 +27,3 @@ SNS 건강기능식품 광고 영상에서 광고 주장(Claim)을 추출하고,
 | [backend](backend/) | 전체 파이프라인과 FastAPI 서버. 주장 추출(`claim_process/claim_extraction/`), 제품 매핑·Agent 판정·설명문(`claim_process/claim_verification/`), API·작업 큐·결과 캐시(`app/`). 환경 준비와 실행은 [backend/README.md](backend/README.md) |
 | [frontend](frontend/) | 광고 URL 입력, 분석 진행 상황, 주장별 판정 결과를 보여 주는 웹 화면(React, Vite). 실행은 [frontend/README.md](frontend/README.md) |
 | [evaluation](evaluation/) | 주장 추출 평가(원문 충실도·정보 포괄성, LLM Judge)와 주장 판정 평가(Accuracy·Macro F1, TRUEAD-Bench). 설명은 [evaluation/README.md](evaluation/README.md) |
-| [assets](assets/) | README용 이미지 |
