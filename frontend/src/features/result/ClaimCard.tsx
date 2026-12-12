@@ -56,7 +56,7 @@ export function ClaimCard({
         </div>
       </div>
 
-      <p className="pt-2 text-claim text-text-primary">
+      <p className="pt-2 text-[19px] leading-[29px] font-medium tracking-[-0.2px] text-text-primary">
         {marks
           ? marks.map((m, i) =>
               m.tone ? (
@@ -69,7 +69,7 @@ export function ClaimCard({
             )
           : sentence}
       </p>
-      {explain && <p className="pt-1.5 text-small text-text-secondary">{explain}</p>}
+      {explain && <p className="pt-1.5 text-body text-text-secondary">{explain}</p>}
 
       {open && parts.length > 0 && (
         <div id={detailId} className="pt-4.5">
