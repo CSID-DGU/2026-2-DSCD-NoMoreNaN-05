@@ -31,6 +31,7 @@ python main.py [영상.mp4]    # 특정 영상만
 - `FRAME_SELECT = {"change": False, "text": True}` — VLM(scene) 입력 프레임 선택기. `change` = V-JEPA 2 변화 프레임, `text` = OCR 글자 구간마다 대표 표기가 처음 읽힌 프레임(완성 화면 보장 아님). 둘 다 켜면 합집합. **하나라도 켜져 있으면 scene ON, 둘 다 꺼야 VLM이 꺼진다.**
 
 scene은 프레임 이미지와 그 시각에 걸친 OCR 글자 줄을 Qwen3.5에 한 번에 넣어 **화면 글자 Claim(자막·문구·라벨)과 시각 Claim(마크·그래프·표·전후 사진·복장)을 함께** 낸다.
+프레임은 `SCENE_PARALLEL`(`visual/main.py`, 기본 2)장씩 동시에 요청하고 결과는 프레임 순서대로 합친다. 이 실행이 VLM 서버를 띄우면 컨텍스트 `VLM_CTX`(`main.py`, 13312)로 띄우고, 이미 떠 있는 서버의 컨텍스트가 그보다 작으면 한 장씩 보낸다.
 OCR 줄은 글자 판독의 참고이고 이미지에서 확인한 글자만 쓴다. 글자 Claim의 시각은 인용한 OCR 줄(`span_ids`)의 구간, 시각 Claim은 그 프레임 ~ 다음 프레임.
 PaddleOCR-VL 스캔은 `FRAME_SELECT["text"]` 또는 `BRANCHES["text"]`가 켜져 있으면 돈다(프레임 선택 · VLM 문맥 · products의 화면 글자 입력).
 
@@ -80,10 +81,3 @@ python main.py [영상.mp4 ...] --branches audio,scene [--title TITLE]  # → cl
 - `{이름}`(영문·숫자·밑줄)은 코드가 채우는 자리다. 지우거나 이름을 바꾸면 그 모듈 import가 `ValueError`로 멈춘다. 그 밖의 중괄호(JSON 예시 등)는 글자 그대로 간다.
 - 파일 끝 개행 하나와 BOM은 무시되고 LF·CRLF 어느 쪽으로 저장해도 같다. `alignment_products_title_user.txt`는 끝의 빈 줄까지 프롬프트다.
 - 데이터 행 형식(시각·번호 표기)과 JSON 스키마는 코드에 있다.
-
-## 출력
-
-`<영상>.claims.json`: `video_id`, `products[]`(`product_ref` `product_name` `brand_name` `manufacturer_name` `manufacturing_report_number`),
-`claims[]`(`claim_id` `product_ref` `text` `ingredients` `effect` `quantity` `intake_basis` `t_start` `t_end`).
-`<영상>.visual_scene_claims.json`: `frames[]`(`source`: change / text), `screen_texts[]`(OCR 글자 구간, `span_id`), `claims[]`(`span_ids`: 인용한 OCR 줄, 시각 Claim은 `[]`).
-병합 근거(RULE / SAME / CONFLICT / UNRELATED / SAME_BLOCKED / LINK_BLOCKED)와 Conflict, 제거한 scene 글자 복사(`dropped_scene`, text 브랜치를 켰을 때만), products 이름의 근거 검증(`products_evidence`)은 `<영상>.alignment.json`. 시각은 초 단위, 밀리초까지.
