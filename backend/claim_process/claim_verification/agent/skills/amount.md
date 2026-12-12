@@ -33,7 +33,7 @@ description: 광고의 수치가 제품의 표시량·섭취 방법·유통기�
 15. 그 외 → UNCLEAR / QUANTITY_UNCLASSIFIED
 
 # 기준치 %
-- dictionary(source=reference)로 그 성분의 1일 기준치를 조회합니다.
+- dictionary(source=reference)로 그 성분의 1일 기준치를 조회합니다. 기준치를 근거로 쓰면 evidence: field = daily_value, value = 조회 결과의 daily_value와 unit (예: "8.5mg")
 - 기준치가 없거나 단위·환산 기준(RE, α-TE, NE 등)이 다르다 → UNCLEAR / BASIS_MISMATCH
 - 영유아용 제품이다 (dictionary로 조회한 product_name에 영유아, 베이비, 유아용, 아기가 있다) → UNCLEAR / INFANT_PRODUCT
 - 광고에 함량과 %가 함께 있다
