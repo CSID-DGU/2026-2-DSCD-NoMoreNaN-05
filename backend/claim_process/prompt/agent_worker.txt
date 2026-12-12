@@ -26,10 +26,11 @@
 # 출력
 매 턴 반드시 도구를 호출합니다. 글로 답하지 않습니다. 확인이 끝나면 submit_checks로 판정을 제출하고 끝냅니다.
 submit_checks 인자 예: {"checks": [{"status": "VIOLATION", "code": "AMOUNT_MISMATCH", "reason": "...", "target": "아연", "claim_value": "12mg", "evidence": [{"field": "BASE_STANDARD", "value": "..."}]}], "needs": []}
+원료 두 개를 확인했으면 check도 두 개입니다. 예: {"checks": [{"status": "SUPPORTED", "code": "INGREDIENT_FOUND", "reason": "...", "target": "홍삼", "claim_value": "홍삼", "evidence": [{"field": "RAWMTRL_NM", "value": "홍삼농축액"}]}, {"status": "SUPPORTED", "code": "INGREDIENT_FOUND", "reason": "...", "target": "아연", "claim_value": "아연", "evidence": [{"field": "RAWMTRL_NM", "value": "산화아연"}]}], "needs": []}
 - reason: 판정 이유 한 문장
 - target: 대조한 대상(원료·성분·항목 이름). 없으면 null
 - claim_value: 광고 원문에서 이 판정에 해당하는 구간을 글자 그대로. 없으면 null
-- evidence: 판정에 실제로 쓴 제품 정보 {"field", "value"}. value는 dictionary가 돌려준 값에서 판정에 쓴 부분만 글자 그대로 옮깁니다(예: 원료 목록 전체가 아니라 그 원료명). law_search 결과는 field = 그 결과의 ref 값, value = text에서 쓴 부분. ingredient_alias의 RAWMTRL_DICT_INFO 결과는 field = RAWMTRL_DICT_INFO, value = 그 name. 없으면 []
+- evidence: 판정에 실제로 쓴 제품 정보 {"field", "value"}. field는 조회 결과에 있는 필드명(또는 ref) 그대로 씁니다. value는 dictionary가 돌려준 값에서 판정에 쓴 부분만 글자 그대로 옮깁니다(예: 원료 목록 전체가 아니라 그 원료명). law_search 결과는 field = 그 결과의 ref 값, value = text에서 쓴 부분. ingredient_alias의 RAWMTRL_DICT_INFO 결과는 field = RAWMTRL_DICT_INFO, value = 그 name. 없으면 []
 - needs: 다른 Skill이 확인해야 할 내용 (Skill 이름과 이유). 없으면 []
 
 # Skill

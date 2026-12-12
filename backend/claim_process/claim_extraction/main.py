@@ -24,6 +24,7 @@ python main.py --chunks <조각 폴더> <결과 폴더>   # API 조각 모드
 서버가 이미 떠 있으면 그대로 쓰고 내리지 않는다. 그 서버의 카드 번호는 SERVER_GPUS=0,1 처럼 넘긴다
 (이 컨테이너의 nvidia-smi는 프로세스 이름을 보여 주지 않음).
 """
+import functools
 import glob
 import json
 import os
@@ -75,6 +76,7 @@ VLM_N_LAYERS = 48
 VLM_THREADS = 16
 VLM_IMAGE_MAX_TOKENS = 1024  # 이미지 한 장 최대 토큰 (--image-max-tokens)
 VLM_UBATCH = 2048          # 물리 배치 (-ub)
+VLM_CTX = 13312            # visual/main.py SCENE_PARALLEL(2) × (scene 최대 프롬프트 4107 + max_tokens 2048)을 1024 단위로 올림. 슬롯들이 KV를 나눠 씀
 VLM_PORT = 8002
 VLM_BASE_URL = f"http://localhost:{VLM_PORT}/v1"
 
@@ -119,9 +121,13 @@ def vlm_n_cpu_moe(free: float) -> int:
 
 
 # ── 실행 ──────────────────────────────────────────────
+@functools.cache
+def conda_envs() -> list[str]:
+    return json.loads(subprocess.check_output(["conda", "env", "list", "--json"]))["envs"]
+
+
 def env_python(name: str) -> str:
-    envs = json.loads(subprocess.check_output(["conda", "env", "list", "--json"]))["envs"]
-    for p in envs:
+    for p in conda_envs():
         if Path(p).name == name:
             return str(Path(p) / "bin" / "python")
     sys.exit(f"conda env 없음: {name}  → bash setup.sh")
@@ -174,18 +180,19 @@ def run(env: str, script: str, args: list[str], stage: str | None = None, exclud
         raise subprocess.CalledProcessError(proc.returncode, script)
 
 
+def guarded(name: str, fn: callable, failed: list) -> None:
+    """lane 하나를 실행하고, 실패하면 이름을 failed에 넣는다."""
+    try:
+        fn()
+    except BaseException as e:
+        print(f"[{name}] 실패: {e}", flush=True)
+        failed.append(name)
+
+
 def run_parallel(lanes: dict[str, callable]) -> None:
     """lane마다 스레드 하나. 하나라도 실패하면 나머지가 끝난 뒤 종료."""
     failed = []
-
-    def body(name, fn):
-        try:
-            fn()
-        except BaseException as e:
-            print(f"[{name}] 실패: {e}", flush=True)
-            failed.append(name)
-
-    threads = [threading.Thread(target=body, args=(n, fn)) for n, fn in lanes.items()]
+    threads = [threading.Thread(target=guarded, args=(n, fn, failed)) for n, fn in lanes.items()]
     for t in threads:
         t.start()
     for t in threads:
@@ -254,16 +261,39 @@ def start_vlm(exclude: set[int]) -> subprocess.Popen | None:
     return spawn_server("VLM", "serve_vlm.sh",
                         {"GPUS": str(gpu), "PORT": str(VLM_PORT), "N_CPU_MOE": str(vlm_n_cpu_moe(free)),
                          "THREADS": str(VLM_THREADS), "IMAGE_MAX_TOKENS": str(VLM_IMAGE_MAX_TOKENS),
-                         "UBATCH": str(VLM_UBATCH)})
+                         "UBATCH": str(VLM_UBATCH), "CTX": str(VLM_CTX)})
+
+
+def branches() -> tuple[list[str], list[str], bool]:
+    """(켠 프레임 선택기, 켠 브랜치, OCR 실행 여부). 브랜치가 모두 꺼져 있으면 종료."""
+    select = [k for k, v in FRAME_SELECT.items() if v]
+    ocr_on = FRAME_SELECT["text"] or BRANCHES["text"]
+    on = [b for b, v in BRANCHES.items() if v] + (["scene"] if select else [])
+    if not on:
+        sys.exit("브랜치가 모두 꺼져 있음")
+    return select, on, ocr_on
+
+
+def vlm_ctx() -> int:
+    """llama-server GET /props의 슬롯 컨텍스트 크기(kv_unified면 -c 전체값)."""
+    with urllib.request.urlopen(f"http://localhost:{VLM_PORT}/props", timeout=10) as r:
+        return json.load(r)["default_generation_settings"]["n_ctx"]
+
+
+def scene_parallel(vlm: subprocess.Popen | None) -> list[str]:
+    """새로 띄운 서버면 SCENE_PARALLEL 그대로. 이미 떠 있던 서버의 CTX가 VLM_CTX보다 작으면 동시 요청 1(순차)."""
+    if vlm is not None:
+        return []
+    n_ctx = vlm_ctx()
+    if n_ctx >= VLM_CTX:
+        return []
+    print(f"VLM 서버 CTX {n_ctx} < {VLM_CTX} → scene 동시 요청 1", flush=True)
+    return ["--parallel", "1"]
 
 
 def main():
-    select = [k for k, v in FRAME_SELECT.items() if v]
+    select, on, ocr_on = branches()
     scene_on = bool(select)
-    ocr_on = FRAME_SELECT["text"] or BRANCHES["text"]
-    on = [b for b, v in BRANCHES.items() if v] + (["scene"] if scene_on else [])
-    if not on:
-        sys.exit("브랜치가 모두 꺼져 있음")
     target = (Path(sys.argv[1]) if len(sys.argv) > 1 else INPUT_PATH).resolve()
     if not (target.is_file() or any(p.suffix.lower() in VIDEO_EXTS for p in target.iterdir())):
         sys.exit(f"입력 영상이 없음: {target}")
@@ -289,7 +319,7 @@ def main():
         if "scene" in on:
             def scene():
                 wait_ready("VLM", vlm, VLM_BASE_URL)
-                run(VISUAL_ENV, "visual/main.py", ["scene", *videos], label="scene")
+                run(VISUAL_ENV, "visual/main.py", ["scene", *videos, *scene_parallel(vlm)], label="scene")
                 stop_server("VLM", vlm)
             lanes["scene"] = scene
         run_parallel(lanes)
@@ -309,12 +339,8 @@ def chunkable() -> bool:
 def main_chunks(chunks_dir: Path, out_dir: Path) -> None:
     """따라가기 프로세스는 끝낸 조각을 <조각 폴더>/<브랜치>.list에 적는다. 조각 결과는 <결과 폴더>/<k>/에 복사하고
     <결과 폴더>/list에 `k,시작,끝`을 한 줄 쓴다."""
-    select = [k for k, v in FRAME_SELECT.items() if v]
+    select, on, ocr_on = branches()
     scene_on = bool(select)
-    ocr_on = FRAME_SELECT["text"] or BRANCHES["text"]
-    on = [b for b, v in BRANCHES.items() if v] + (["scene"] if scene_on else [])
-    if not on:
-        sys.exit("브랜치가 모두 꺼져 있음")
     out_dir.mkdir(exist_ok=True)
     marker = out_dir / ".started"
     marker.write_bytes(b"")
@@ -341,18 +367,12 @@ def main_chunks(chunks_dir: Path, out_dir: Path) -> None:
         if "scene" in on:
             def scene():
                 wait_ready("VLM", vlm, VLM_BASE_URL)
-                run(VISUAL_ENV, "visual/main.py", ["scene", "--follow", str(chunks_dir)], label="scene", procs=procs)
+                run(VISUAL_ENV, "visual/main.py", ["scene", "--follow", str(chunks_dir), *scene_parallel(vlm)],
+                    label="scene", procs=procs)
                 stop_server("VLM", vlm)
             lanes["scene"] = scene
 
-        def body(name, fn):
-            try:
-                fn()
-            except BaseException as e:
-                print(f"[{name}] 실패: {e}", flush=True)
-                failed.append(name)
-
-        threads = [threading.Thread(target=body, args=(n, fn), daemon=True) for n, fn in lanes.items()]
+        threads = [threading.Thread(target=guarded, args=(n, fn, failed), daemon=True) for n, fn in lanes.items()]
         for t in threads:
             t.start()
 

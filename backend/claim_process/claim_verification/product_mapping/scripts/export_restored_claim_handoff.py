@@ -1,24 +1,14 @@
-"""Restore the agreed claim_type_db_format.md schema, without v2 fields.
+"""Restore the agreed claim_type_db_format.md schema, without extra candidate fields.
 
 Reuse the saved 70-point search; resolve companies before deciding status.
 Only actual report-number or name/company agreement uses the corresponding
 agreed method. No blanket unresolved for recovered matches; no arbitrary
 promotion of competing candidates. Diagnostics stay outside the handoff JSON.
 """
-from collections import Counter, defaultdict
-import copy
-import hashlib
-import json
-from pathlib import Path
-import re
-import sqlite3
-import zipfile
 
-from ..src.claim_type_db_format import build_product, TYPE_FIELDS, ARRAYS
 from ..src.claim_product_identity import declarations
 from ..src.claim_evidence_experiment import name_key
 from ..src.product_identity_filtered import company_core
-from ..src.product_name_groups import ProductGroups
 from .export_candidate_db_handoff import source_ids
 
 
@@ -70,27 +60,3 @@ def select_product(original,row,claims,grouping):
     if len(keys)==1:return None,None,'name_only_company_not_verified',ids,source
     return None,None,'no_unique_company_matching_group',ids,source
 
-
-def validate(videos,originals):
-    assert len(videos)==len(originals)
-    for video,original in zip(videos,originals):
-        assert set(video)=={'video_id','url','db_version','products','claims'}
-        assert video['claims']==[c for c in original['claims'] if c.get('claim_type')!='ETC']
-        for before,product in zip(original['products'],video['products']):
-            assert set(product)==set(before)|{'match','DB'}
-            assert set(product['match'])=={'status','method','candidates','matched_name','matched_company'}
-            match=product['match'];db=product['DB']
-            assert match['status'] in {'confirmed','unresolved','not_found'}
-            if match['status']=='confirmed':
-                assert match['method'] in {'name_and_company','report_number'}
-                assert db is not None and set(db)==set(TYPE_FIELDS)
-                for typ,fields in TYPE_FIELDS.items():
-                    assert list(db[typ])==fields
-                    assert all(isinstance(db[typ][field],list if field in ARRAYS else str) for field in fields)
-            else:
-                assert db is None and match['method'] is None
-                assert match['matched_name'] is None and match['matched_company'] is None
-                assert match['status']!='not_found' or match['candidates']==0
-            for field in before:
-                if field!='manufacturing_report_number' or match['status']!='confirmed':
-                    assert product[field]==before[field]

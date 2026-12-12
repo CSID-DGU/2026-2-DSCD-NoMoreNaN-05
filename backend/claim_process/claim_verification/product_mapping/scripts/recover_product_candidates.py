@@ -3,20 +3,12 @@
 No invented translations or cross-product claim assignments. By default only
 no-candidate entries change; --prefer-notation also refines fuzzy-only matches.
 """
-from collections import Counter,defaultdict
-from contextlib import closing
+from collections import defaultdict
 from functools import lru_cache
-import copy
-import hashlib
-import json
-from pathlib import Path
 import re
-import sqlite3
 import unicodedata
-from urllib.parse import parse_qs,urlparse
 
 from ..src.claim_evidence_experiment import GENERIC_PRODUCT_NAMES,name_key
-from ..src.product_identity_filtered import company_core
 from .evaluate_relaxed_product_mapping import strip_brand
 
 
@@ -51,12 +43,6 @@ def phrase_in(needle,haystack):
 
 def brand_present(brand,text):
     return bool(brand and notation_key(brand) in notation_key(text))
-
-
-def same_numbers(a,b):
-    left=set(re.findall(r'\d+(?:\.\d+)?',a))
-    right=set(re.findall(r'\d+(?:\.\d+)?',b))
-    return not left or not right or left==right
 
 
 class RecoveryIndex:

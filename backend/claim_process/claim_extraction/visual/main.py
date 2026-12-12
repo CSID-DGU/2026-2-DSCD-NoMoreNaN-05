@@ -44,6 +44,7 @@ VJEPA_FRAMES = 16                           # V-JEPA 64프레임 창에서 솎�
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "http://localhost:8000/v1")
 LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-oss-120b")
 VLM_BASE_URL = os.environ.get("VLM_BASE_URL", "http://localhost:8002/v1")
+SCENE_PARALLEL = 2                          # scene 프레임 동시 요청 수. VLM 서버 슬롯 4개. 바꾸면 claim_extraction/main.py VLM_CTX도 다시 계산
 
 
 def save(name: str, data: dict) -> None:
@@ -143,6 +144,7 @@ def main():
     p.add_argument("--select", default="text", help="keyframes: VLM 입력 프레임 선택기 (change,text). 빈 값이면 프레임 없음")
     p.add_argument("--ocr", action="store_true", help="keyframes: text 선택기 없이도 OCR 글자 구간 생성")
     p.add_argument("--follow", type=Path, help="keyframes·scene: 받는 중인 조각 폴더(chunks.csv)를 따라간다")
+    p.add_argument("--parallel", type=int, default=SCENE_PARALLEL, help="scene: 프레임 동시 요청 수")
     args = p.parse_args()
     videos = [] if args.follow else [v for t in args.target for v in list_inputs(t)]
     if not videos and not args.follow:
@@ -166,7 +168,7 @@ def main():
         for v in videos:
             text_claims(v, extractor)
     else:
-        extractor = SceneClaimExtractor(VLM(VLM_BASE_URL))
+        extractor = SceneClaimExtractor(VLM(VLM_BASE_URL), args.parallel)
         for v in videos:
             scene_claims(v, extractor)
         if args.follow:

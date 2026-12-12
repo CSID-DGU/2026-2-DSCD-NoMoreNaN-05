@@ -1,11 +1,9 @@
 """Product-only matching with auditable company-site suffix normalization."""
 from collections import defaultdict
-from pathlib import Path
 import re
-import json
 import unicodedata
 
-from .claim_evidence_experiment import Catalog, company_key, name_key
+from .claim_evidence_experiment import name_key
 
 
 def company_core(value):
@@ -22,9 +20,7 @@ def company_core(value):
     return re.sub(r"\s+", "", text)
 
 
-class FilteredProductCatalog(Catalog):
-    company_normalizer = staticmethod(company_core)
-
+class FilteredProductCatalog:
     def __init__(self, db):
         # Intentionally read only product identity fields, not Evidence texts.
         self.products = db.execute(
@@ -34,74 +30,3 @@ class FilteredProductCatalog(Catalog):
             self.names[name_key(row["product_name"])].append(row)
             self.reports[name_key(row["manufacturing_report_number"])].append(row)
             self.companies[company_core(row["company_name"])].append(row)
-
-    def identify(self, product):
-        # Keep precise factory-level evidence when it already identifies a unique
-        # record. Broaden to legal-company comparison only after strict failure.
-        if not hasattr(self, '_strict_catalog'):
-            strict = Catalog.__new__(Catalog)
-            strict.products, strict.names, strict.reports = self.products, self.names, self.reports
-            strict.companies = defaultdict(list)
-            for row in self.products:
-                strict.companies[company_key(row['company_name'])].append(row)
-            self._strict_catalog = strict
-        strict_match = self._strict_catalog.identify(product)
-        if strict_match['status'] == 'matched':
-            return dict(strict_match, manufacturer_comparison='original_factory_specific')
-        product = dict(product)
-        observations = product.get("identity_observations", [])
-        if observations:
-            values = {company_core(row["value"]) for row in observations if row.get("value")}
-            product["identity_observation_conflicts"] = len(values) > 1
-        return dict(super().identify(product), manufacturer_comparison='normalized_legal_company')
-
-
-class ApprovedPairProductCatalog(FilteredProductCatalog):
-    """Explicit pair equivalence applies only to exact product names."""
-
-    def __init__(self, db, pairs_path):
-        super().__init__(db)
-        config = json.loads(Path(pairs_path).read_text(encoding='utf-8'))
-        self.approved_pairs = {frozenset(company_core(v) for v in pair) for pair in config['pairs']}
-
-    def same_manufacturer(self, a, b):
-        a, b = company_core(a), company_core(b)
-        return bool(a and b) and (a == b or frozenset((a,b)) in self.approved_pairs)
-
-    def identify(self, product):
-        previous = super().identify(product)
-        if previous['status'] == 'matched':
-            return previous
-        rows = self.names.get(name_key(product.get('product_name')), [])
-        if not rows:
-            return previous  # Pair expansion never combines with fuzzy names.
-        observations = [r['value'] for r in product.get('identity_observations', []) if r.get('value')]
-        if product.get('manufacturer_name'):
-            observations.append(product['manufacturer_name'])
-        if not observations:
-            return previous
-        if product.get('identity_observation_conflicts') and not product.get('identity_observations'):
-            return previous
-        if any(not self.same_manufacturer(a,b) for a in observations for b in observations):
-            return previous
-        if previous['reason'] == 'report_number_and_name_conflict':
-            return previous
-        report = name_key(product.get('manufacturing_report_number'))
-        valid = [r for r in rows
-                 if all(self.same_manufacturer(obs,r['company_name']) for obs in observations)
-                 and (not report or report == name_key(r['manufacturing_report_number']))]
-        result = dict(previous, manufacturer_comparison='user_approved_pair', route='exact_name_approved_manufacturer_pair',
-                      candidate_count=len(valid),
-                      candidate_examples=[dict(r) for r in valid[:5]])
-        if len(valid) != 1:
-            if valid:
-                return dict(result, reason='multiple_candidates_after_approved_pair')
-            return previous
-        row = valid[0]
-        return dict(result, status='matched', product_id=row['product_id'], name_score=100.0,
-                    reason='unique_exact_product_with_user_approved_manufacturer_pair',
-                    matched_product_name=row['product_name'], matched_manufacturer=row['company_name'],
-                    matched_report_number=row['manufacturing_report_number'],
-                    applied_manufacturer_pairs=[list(sorted({company_core(obs),company_core(row['company_name'])}))
-                                                for obs in set(observations)
-                                                if company_core(obs) != company_core(row['company_name'])])

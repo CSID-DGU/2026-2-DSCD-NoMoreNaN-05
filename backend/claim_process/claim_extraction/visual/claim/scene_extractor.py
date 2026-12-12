@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 from PIL import Image
 
 from ...common import CLAIM_FIELDS, check_items, norm, parse_json_array, same_text
@@ -7,19 +9,26 @@ from .vlm import VLM
 
 class SceneClaimExtractor:
     """선택 프레임을 한 장씩, 그 시각에 걸친 OCR 글자 줄과 함께 VLM에 넣는다. 글자 Claim과 시각 Claim을 함께 낸다.
-    시각: 인용한 OCR 줄(span_ids)이 있으면 그 글자 구간, 없으면 이 프레임 ~ 다음 선택 프레임."""
+    시각: 인용한 OCR 줄(span_ids)이 있으면 그 글자 구간, 없으면 이 프레임 ~ 다음 선택 프레임.
+    프레임 요청은 parallel개씩 동시에 보내고, 응답은 프레임 순서대로 처리한다."""
 
-    def __init__(self, vlm: VLM):
+    def __init__(self, vlm: VLM, parallel: int = 1):
         self.vlm = vlm
+        self.parallel = parallel
+
+    def ask(self, path: str, prompt: str) -> str:
+        return self.vlm.ask(Image.open(path).convert("RGB"), prompt)
 
     def extract(self, frames: list[dict], duration: float, spans: list[dict]) -> list[dict]:
         by_id = {s["span_id"]: s for s in spans}
+        prompts = [format_scene(f["timestamp"], [s for s in spans if s["t_start"] <= f["timestamp"] < s["t_end"]
+                                                 or s["frame_index"] == f["frame_index"]])
+                   for f in frames]
+        with ThreadPoolExecutor(self.parallel) as pool:
+            answers = list(pool.map(self.ask, [f["path"] for f in frames], prompts))
         claims = []
-        for i, f in enumerate(frames):
+        for i, (f, raw) in enumerate(zip(frames, answers)):
             frame_end = frames[i + 1]["timestamp"] if i + 1 < len(frames) else duration
-            shown = [s for s in spans
-                     if s["t_start"] <= f["timestamp"] < s["t_end"] or s["frame_index"] == f["frame_index"]]
-            raw = self.vlm.ask(Image.open(f["path"]).convert("RGB"), format_scene(f["timestamp"], shown))
             try:
                 items = parse_json_array(raw)
             except ValueError as e:

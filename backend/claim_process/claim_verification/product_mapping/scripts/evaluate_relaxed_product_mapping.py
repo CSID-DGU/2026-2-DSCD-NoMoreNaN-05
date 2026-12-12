@@ -1,14 +1,10 @@
 """Product-level candidate coverage with explicitly relaxed identity requirements."""
-from collections import Counter
-import json
-from pathlib import Path
 import re
 import unicodedata
 
 from rapidfuzz import process
 from rapidfuzz.distance import DamerauLevenshtein
 from ..src.claim_evidence_experiment import GENERIC_PRODUCT_NAMES, name_key
-from ..src.product_identity_filtered import FilteredProductCatalog, company_core
 
 
 def strip_brand(name, brand):
