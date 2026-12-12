@@ -24,6 +24,7 @@ python main.py --chunks <조각 폴더> <결과 폴더>   # API 조각 모드
 서버가 이미 떠 있으면 그대로 쓰고 내리지 않는다. 그 서버의 카드 번호는 SERVER_GPUS=0,1 처럼 넘긴다
 (이 컨테이너의 nvidia-smi는 프로세스 이름을 보여 주지 않음).
 """
+import functools
 import glob
 import json
 import os
@@ -119,9 +120,13 @@ def vlm_n_cpu_moe(free: float) -> int:
 
 
 # ── 실행 ──────────────────────────────────────────────
+@functools.cache
+def conda_envs() -> list[str]:
+    return json.loads(subprocess.check_output(["conda", "env", "list", "--json"]))["envs"]
+
+
 def env_python(name: str) -> str:
-    envs = json.loads(subprocess.check_output(["conda", "env", "list", "--json"]))["envs"]
-    for p in envs:
+    for p in conda_envs():
         if Path(p).name == name:
             return str(Path(p) / "bin" / "python")
     sys.exit(f"conda env 없음: {name}  → bash setup.sh")
