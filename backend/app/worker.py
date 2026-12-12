@@ -1,7 +1,9 @@
 import queue
 import threading
+import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 from claim_process.claim_extraction import extraction
 from claim_process.claim_extraction import main as pipeline
@@ -44,6 +46,16 @@ def loop() -> None:
             traceback.print_exc()
 
 
+@contextmanager
+def timed(job_id: str, name: str):
+    """단계 소요 시간을 서버 로그에 한 줄 남긴다."""
+    t0 = time.monotonic()
+    try:
+        yield
+    finally:
+        print(f"[time] {job_id} {name} {time.monotonic() - t0:.1f}s", flush=True)
+
+
 def chunk_mode(job: dict) -> bool:
     """chunks/.whole: 조각 영상이 h264가 아니라 영상 전체 흐름으로 돌린 작업."""
     return (video.piped(job["url"]) and pipeline.chunkable()
@@ -57,14 +69,16 @@ def chunks_h264(job: dict) -> bool:
 
 
 def fetch(job: dict) -> None:
-    video.download(job["url"], jobs.RUNS_DIR / job["job_id"], job["video"]["video_id"])
+    with timed(job["job_id"], "fetch"):
+        video.download(job["url"], jobs.RUNS_DIR / job["job_id"], job["video"]["video_id"])
 
 
 def extract(job: dict) -> list[dict] | None:
     run_dir = jobs.RUNS_DIR / job["job_id"]
-    return extraction.run(run_dir / f"{job['video']['video_id']}.mp4", run_dir, url=job["url"],
-                          title=job["video"]["title"], new_session=True,
-                          chunks_dir=run_dir / "chunks" if chunk_mode(job) else None)
+    with timed(job["job_id"], "extract"):
+        return extraction.run(run_dir / f"{job['video']['video_id']}.mp4", run_dir, url=job["url"],
+                              title=job["video"]["title"], new_session=True,
+                              chunks_dir=run_dir / "chunks" if chunk_mode(job) else None)
 
 
 def extract_after_llm(job: dict) -> bool:
@@ -79,7 +93,8 @@ def extract_after_llm(job: dict) -> bool:
 
 def verify_chunks(job: dict, extracting) -> chunked.Verifier | None:
     info = {"video_id": job["video"]["video_id"], "url": job["url"], "title": job["video"]["title"]}
-    return chunked.run(jobs.RUNS_DIR / job["job_id"], info, extracting)
+    with timed(job["job_id"], "verify_chunks"):
+        return chunked.run(jobs.RUNS_DIR / job["job_id"], info, extracting)
 
 
 def finalize(job: dict, verified: chunked.Verifier) -> list[dict]:
@@ -88,18 +103,21 @@ def finalize(job: dict, verified: chunked.Verifier) -> list[dict]:
 
 def mapping(job: dict, videos: list[dict]) -> list[dict]:
     run_dir = jobs.RUNS_DIR / job["job_id"]
-    return product_mapping.run(videos, run_dir, input_path=run_dir / "01_claims.json")
+    with timed(job["job_id"], "mapping"):
+        return product_mapping.run(videos, run_dir, input_path=run_dir / "01_claims.json")
 
 
 def verdicts(job: dict, videos: list[dict]) -> None:
     run_dir = jobs.RUNS_DIR / job["job_id"]
-    agent.run(videos, run_dir, input_path=run_dir / "02_claims_with_db.json")
+    with timed(job["job_id"], "verdicts"):
+        agent.run(videos, run_dir, input_path=run_dir / "02_claims_with_db.json")
 
 
 def explain(job: dict) -> None:
     from claim_process.claim_verification import explanation
 
-    explanation.run(jobs.RUNS_DIR / job["job_id"])
+    with timed(job["job_id"], "explain"):
+        explanation.run(jobs.RUNS_DIR / job["job_id"])
 
 
 def mapping_all_failed(videos: list[dict]) -> bool:
@@ -149,7 +167,7 @@ def run_chunks(job: dict) -> bool:
     """받기(이 스레드)·조각 추출(E)·조각 검증(V)을 함께 돌리고, 끝나면 경계 통합·결합 후 설명문."""
     job_id = job["job_id"]
     (jobs.RUNS_DIR / job_id / "chunks").mkdir()
-    with ThreadPoolExecutor(2) as pool:
+    with timed(job_id, "chunks"), ThreadPoolExecutor(2) as pool:
         e = pool.submit(extract_after_llm, job)
         v = pool.submit(verify_chunks, job, e)
         try:
