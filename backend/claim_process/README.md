@@ -8,7 +8,7 @@
 
 ## 환경
 
-`backend/setup.sh`가 만든다: conda env 3개(truead, truead-visual, truead-db) + `backend/requirements.txt`·추출 단계 requirements + llama.cpp 빌드 + GGUF 2종·HF 모델 + PostgreSQL(클러스터·DB·참조 DB 복원). 실행 방법은 `backend/README.md` 준비 절.
+`backend/setup.sh`가 만든다: conda env 3개(truead, truead-visual, truead-db) + `backend/requirements.txt`·추출 단계 requirements + llama.cpp 빌드 + GGUF 2종·HF 모델 + PostgreSQL(클러스터·DB·참조 DB 복원). 실행 방법은 `backend/README.md`의 실행 방법 절.
 
 ## 단계별 실행 (`backend/`에서)
 
