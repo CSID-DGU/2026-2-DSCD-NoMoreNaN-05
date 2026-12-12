@@ -223,3 +223,6 @@ data/
 backend/data/*
 !backend/data/manufacturer_pairs.json
 !backend/data/claim_verification_enriched.dump
+
+# evaluation outputs
+evaluation/*/results/
