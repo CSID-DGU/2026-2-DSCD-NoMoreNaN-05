@@ -12,6 +12,8 @@ NEEDS_EVIDENCE = ("VIOLATION", "SUPPORTED")
 # Skill 규칙상 제품 정보 대조 없이 나오는 code: "건강기능식품" 표시 문구, 질병·의약품 표현
 NO_EVIDENCE_CODES = {"HFF_ON_RECORD", "DRUG_CLAIM", "DISEASE_CLAIM"}
 CHECK_FIELDS = ("status", "code", "reason", "target", "claim_value", "evidence")
+DICT_INFO = "RAWMTRL_DICT_INFO"
+DAILY_VALUE = "daily_value"
 PART = "PART_"
 
 # Skill 본문에 적힌 reason code. 프론트가 code로 항목 이름과 문구를 찾는다.
@@ -82,12 +84,29 @@ def run(skill: str, claim: dict, claim_part: str, product_id: int, context: dict
             except ValueError as e:
                 return {"error": f"도구 인자 JSON 오류(응답이 길어 잘렸을 수 있음. claim_part를 나눠 호출): {e!r}", "tool_calls": calls}
             if name == SUBMIT_CHECKS["function"]["name"]:
-                return {**read(skill, args), "tool_calls": calls}
+                return {**read(skill, args, cited(calls)), "tool_calls": calls}
             out = (tools.call(name, args, product_id, ctx) if name in tools.ALLOWED[skill]
                    else {"error": f"이 Skill에서 쓸 수 없는 도구: {name}"})
             calls.append({"tool": name, "input": args, "output": out})
             messages.append({"role": "tool", "tool_call_id": c["id"], "content": json.dumps(out, ensure_ascii=False)})
     return {"error": f"Tool 호출이 {AGENT_WORKER_TURNS}턴 안에 끝나지 않음", "tool_calls": calls}
+
+
+def cited(calls: list[dict]) -> set[str]:
+    """evidence field로 쓸 수 있는 이름: dictionary 결과의 field, dictionary(source=reference)가 1일 기준치를 돌려줬으면
+    daily_value, law_search 결과의 ref, ingredient_alias가 RAWMTRL_DICT_INFO에서 찾은 이름이 있으면 RAWMTRL_DICT_INFO."""
+    names = set()
+    for c in calls:
+        items = c["output"].get("items", [])
+        if c["tool"] == "dictionary":
+            names |= {it["field"] for it in items}
+            if DAILY_VALUE in c["output"]:
+                names.add(DAILY_VALUE)
+        elif c["tool"] == "law_search":
+            names |= {it["ref"] for it in items}
+        elif c["tool"] == "ingredient_alias" and any(m["source"] == DICT_INFO for it in items for m in it["matches"]):
+            names.add(DICT_INFO)
+    return names
 
 
 def allowed(skill: str, code) -> bool:
@@ -98,7 +117,7 @@ def allowed(skill: str, code) -> bool:
     return code in CODES[skill]
 
 
-def invalid(skill: str, check) -> str | None:
+def invalid(skill: str, check, fields: set[str]) -> str | None:
     if not isinstance(check, dict):
         return "check가 객체가 아님"
     if check.get("status") not in LABEL_ORDER:
@@ -110,19 +129,21 @@ def invalid(skill: str, check) -> str | None:
     evidence = check.get("evidence")
     if not isinstance(evidence, list) or not all(isinstance(e, dict) and {"field", "value"} <= set(e) for e in evidence):
         return "evidence는 {field, value} 배열이어야 함"
+    if unknown := [e["field"] for e in evidence if not isinstance(e["field"], str) or e["field"] not in fields]:
+        return f"evidence field가 조회 결과에 없음: {unknown}"
     if check["status"] in NEEDS_EVIDENCE and not evidence and check["code"] not in NO_EVIDENCE_CODES:
         return f"{check['status']}에는 근거 evidence가 있어야 함: {check['code']}"
     return None
 
 
-def read(skill: str, out) -> dict:
-    """submit_checks 인자 검사."""
+def read(skill: str, out, fields: set[str]) -> dict:
+    """submit_checks 인자 검사. fields는 이 Worker의 조회 결과에 있는 근거 항목 이름(cited)."""
     if not isinstance(out, dict):
         return {"error": "제출 인자가 객체가 아님"}
     checks, needs = out.get("checks"), out.get("needs", [])
     if not isinstance(checks, list) or not isinstance(needs, list):
         return {"error": "checks·needs는 배열이어야 함"}
     for check in checks:
-        if err := invalid(skill, check):
+        if err := invalid(skill, check, fields):
             return {"error": err}
     return {"checks": [{f: c.get(f) for f in CHECK_FIELDS} for c in checks], "needs": needs}
