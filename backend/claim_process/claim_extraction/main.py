@@ -274,6 +274,23 @@ def branches() -> tuple[list[str], list[str], bool]:
     return select, on, ocr_on
 
 
+def vlm_ctx() -> int:
+    """llama-server GET /props의 슬롯 컨텍스트 크기(kv_unified면 -c 전체값)."""
+    with urllib.request.urlopen(f"http://localhost:{VLM_PORT}/props", timeout=10) as r:
+        return json.load(r)["default_generation_settings"]["n_ctx"]
+
+
+def scene_parallel(vlm: subprocess.Popen | None) -> list[str]:
+    """새로 띄운 서버면 SCENE_PARALLEL 그대로. 이미 떠 있던 서버의 CTX가 VLM_CTX보다 작으면 동시 요청 1(순차)."""
+    if vlm is not None:
+        return []
+    n_ctx = vlm_ctx()
+    if n_ctx >= VLM_CTX:
+        return []
+    print(f"VLM 서버 CTX {n_ctx} < {VLM_CTX} → scene 동시 요청 1", flush=True)
+    return ["--parallel", "1"]
+
+
 def main():
     select, on, ocr_on = branches()
     scene_on = bool(select)
@@ -302,7 +319,7 @@ def main():
         if "scene" in on:
             def scene():
                 wait_ready("VLM", vlm, VLM_BASE_URL)
-                run(VISUAL_ENV, "visual/main.py", ["scene", *videos], label="scene")
+                run(VISUAL_ENV, "visual/main.py", ["scene", *videos, *scene_parallel(vlm)], label="scene")
                 stop_server("VLM", vlm)
             lanes["scene"] = scene
         run_parallel(lanes)
@@ -350,9 +367,11 @@ def main_chunks(chunks_dir: Path, out_dir: Path) -> None:
         if "scene" in on:
             def scene():
                 wait_ready("VLM", vlm, VLM_BASE_URL)
-                run(VISUAL_ENV, "visual/main.py", ["scene", "--follow", str(chunks_dir)], label="scene", procs=procs)
+                run(VISUAL_ENV, "visual/main.py", ["scene", "--follow", str(chunks_dir), *scene_parallel(vlm)],
+                    label="scene", procs=procs)
                 stop_server("VLM", vlm)
             lanes["scene"] = scene
+
         threads = [threading.Thread(target=guarded, args=(n, fn, failed), daemon=True) for n, fn in lanes.items()]
         for t in threads:
             t.start()
