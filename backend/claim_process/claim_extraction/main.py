@@ -263,13 +263,19 @@ def start_vlm(exclude: set[int]) -> subprocess.Popen | None:
                          "UBATCH": str(VLM_UBATCH)})
 
 
-def main():
+def branches() -> tuple[list[str], list[str], bool]:
+    """(켠 프레임 선택기, 켠 브랜치, OCR 실행 여부). 브랜치가 모두 꺼져 있으면 종료."""
     select = [k for k, v in FRAME_SELECT.items() if v]
-    scene_on = bool(select)
     ocr_on = FRAME_SELECT["text"] or BRANCHES["text"]
-    on = [b for b, v in BRANCHES.items() if v] + (["scene"] if scene_on else [])
+    on = [b for b, v in BRANCHES.items() if v] + (["scene"] if select else [])
     if not on:
         sys.exit("브랜치가 모두 꺼져 있음")
+    return select, on, ocr_on
+
+
+def main():
+    select, on, ocr_on = branches()
+    scene_on = bool(select)
     target = (Path(sys.argv[1]) if len(sys.argv) > 1 else INPUT_PATH).resolve()
     if not (target.is_file() or any(p.suffix.lower() in VIDEO_EXTS for p in target.iterdir())):
         sys.exit(f"입력 영상이 없음: {target}")
@@ -315,12 +321,8 @@ def chunkable() -> bool:
 def main_chunks(chunks_dir: Path, out_dir: Path) -> None:
     """따라가기 프로세스는 끝낸 조각을 <조각 폴더>/<브랜치>.list에 적는다. 조각 결과는 <결과 폴더>/<k>/에 복사하고
     <결과 폴더>/list에 `k,시작,끝`을 한 줄 쓴다."""
-    select = [k for k, v in FRAME_SELECT.items() if v]
+    select, on, ocr_on = branches()
     scene_on = bool(select)
-    ocr_on = FRAME_SELECT["text"] or BRANCHES["text"]
-    on = [b for b, v in BRANCHES.items() if v] + (["scene"] if scene_on else [])
-    if not on:
-        sys.exit("브랜치가 모두 꺼져 있음")
     out_dir.mkdir(exist_ok=True)
     marker = out_dir / ".started"
     marker.write_bytes(b"")
