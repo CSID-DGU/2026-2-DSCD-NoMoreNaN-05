@@ -179,18 +179,19 @@ def run(env: str, script: str, args: list[str], stage: str | None = None, exclud
         raise subprocess.CalledProcessError(proc.returncode, script)
 
 
+def guarded(name: str, fn: callable, failed: list) -> None:
+    """lane 하나를 실행하고, 실패하면 이름을 failed에 넣는다."""
+    try:
+        fn()
+    except BaseException as e:
+        print(f"[{name}] 실패: {e}", flush=True)
+        failed.append(name)
+
+
 def run_parallel(lanes: dict[str, callable]) -> None:
     """lane마다 스레드 하나. 하나라도 실패하면 나머지가 끝난 뒤 종료."""
     failed = []
-
-    def body(name, fn):
-        try:
-            fn()
-        except BaseException as e:
-            print(f"[{name}] 실패: {e}", flush=True)
-            failed.append(name)
-
-    threads = [threading.Thread(target=body, args=(n, fn)) for n, fn in lanes.items()]
+    threads = [threading.Thread(target=guarded, args=(n, fn, failed)) for n, fn in lanes.items()]
     for t in threads:
         t.start()
     for t in threads:
@@ -349,15 +350,7 @@ def main_chunks(chunks_dir: Path, out_dir: Path) -> None:
                 run(VISUAL_ENV, "visual/main.py", ["scene", "--follow", str(chunks_dir)], label="scene", procs=procs)
                 stop_server("VLM", vlm)
             lanes["scene"] = scene
-
-        def body(name, fn):
-            try:
-                fn()
-            except BaseException as e:
-                print(f"[{name}] 실패: {e}", flush=True)
-                failed.append(name)
-
-        threads = [threading.Thread(target=body, args=(n, fn), daemon=True) for n, fn in lanes.items()]
+        threads = [threading.Thread(target=guarded, args=(n, fn, failed), daemon=True) for n, fn in lanes.items()]
         for t in threads:
             t.start()
 
